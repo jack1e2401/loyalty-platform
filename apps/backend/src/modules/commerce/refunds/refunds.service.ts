@@ -1,3 +1,4 @@
+import { Prisma } from "../../../generated/prisma/client.js";
 import { RefundRequestStatus } from "../../../generated/prisma/enums.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { withTransactionRetry } from "../../../lib/prisma-transaction.js";
@@ -24,6 +25,19 @@ function paging(query: Record<string, unknown>) {
 
 function pageInfo(page: number, limit: number, totalItems: number) {
   return { page, limit, totalItems, totalPages: totalItems ? Math.ceil(totalItems / limit) : 0 };
+}
+
+function parseRefundDateBound(raw: unknown, endOfDay: boolean): Date | undefined {
+  if (raw === undefined || raw === "") return undefined;
+  if (typeof raw !== "string") throw new HttpError(400, "INVALID_INPUT");
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`
+    : trimmed;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) throw new HttpError(400, "INVALID_INPUT");
+  return date;
 }
 
 export const refundsService = {
@@ -66,8 +80,35 @@ export const refundsService = {
   async listMerchant(ownerId: number, query: Record<string, unknown>) {
     const merchant = await merchantService.getOwnStore(ownerId);
     const { page, limit } = paging(query);
-    const where = { merchantId: merchant.id, ...statusFilter(query.status) };
-    const [rows, totalItems] = await Promise.all([
+    const rawQ = typeof query.q === "string" ? query.q.trim().replace(/^#/, "") : "";
+    if (rawQ.length > 191) throw new HttpError(400, "INVALID_INPUT");
+    const from = parseRefundDateBound(query.from, false);
+    const to = parseRefundDateBound(query.to, true);
+    if (from && to && from > to) throw new HttpError(400, "INVALID_INPUT");
+
+    const numericId = /^\d+$/.test(rawQ) ? Number(rawQ) : null;
+    const validIntId = numericId !== null && Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null;
+    const searchWhere: Prisma.RefundRequestWhereInput = rawQ
+      ? {
+          OR: [
+            ...(validIntId !== null ? [{ id: validIntId }, { orderId: validIntId }] : []),
+            { member: { is: { email: { contains: rawQ } } } },
+            { member: { is: { name: { contains: rawQ } } } },
+            { reason: { contains: rawQ } },
+          ],
+        }
+      : {};
+
+    const where: Prisma.RefundRequestWhereInput = {
+      merchantId: merchant.id,
+      ...statusFilter(query.status),
+      ...(from || to
+        ? { requestedAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+        : {}),
+      ...searchWhere,
+    };
+
+    const [rows, totalItems, grouped] = await Promise.all([
       prisma.refundRequest.findMany({
         where,
         include: { order: { select: { total: true, status: true } }, member: { select: { id: true, email: true } } },
@@ -76,14 +117,31 @@ export const refundsService = {
         take: limit,
       }),
       prisma.refundRequest.count({ where }),
+      prisma.refundRequest.groupBy({
+        by: ["status"],
+        where: { merchantId: merchant.id },
+        _count: { _all: true },
+      }),
     ]);
+
+    const statusCounts = {
+      PENDING_MERCHANT: 0,
+      COMPLETED: 0,
+      REJECTED: 0,
+    };
+    for (const row of grouped) {
+      if (row.status in statusCounts) {
+        statusCounts[row.status as keyof typeof statusCounts] = row._count._all;
+      }
+    }
+
     const items = rows.map(({ order, member, ...row }) => ({
       ...row,
       orderTotalVnd: order.total.toFixed(0),
       orderStatus: order.status,
       memberEmail: member.email,
     }));
-    return { items, pagination: pageInfo(page, limit, totalItems) };
+    return { items, statusCounts, pagination: pageInfo(page, limit, totalItems) };
   },
 
   async detail(id: number, merchantId: number, paging?: { page: number; limit: number }, challengePaging?: { page: number; limit: number }) {
@@ -96,9 +154,12 @@ export const refundsService = {
       },
     });
     if (!request) throw new HttpError(404, "REFUND_REQUEST_NOT_FOUND");
-    const [preview, totalItems] = await Promise.all([
+    const [preview, totalItems, reviewer] = await Promise.all([
       ordersRepository.getRefundPreview(request.merchantId, request.orderId, challengePaging),
       paging ? prisma.orderItem.count({ where: { orderId: request.orderId, order: { merchantId } } }) : Promise.resolve(0),
+      request.merchantReviewedById
+        ? prisma.user.findUnique({ where: { id: request.merchantReviewedById }, select: { email: true, name: true } })
+        : Promise.resolve(null),
     ]);
     const { order, merchant, member, ...refundRequest } = request;
     const settlement = order.refund ? {
@@ -107,7 +168,11 @@ export const refundsService = {
       completedAt: order.refund.completedAt?.toISOString() ?? null,
     } : null;
     return {
-      refundRequest,
+      refundRequest: {
+        ...refundRequest,
+        merchantReviewedByEmail: reviewer?.email ?? null,
+        merchantReviewedByName: reviewer?.name ?? null,
+      },
       order: toOrderDto(order),
       ...(paging ? { itemPagination: pageInfo(paging.page, paging.limit, totalItems) } : {}),
       merchant,
