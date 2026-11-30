@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Gift } from "@phosphor-icons/react";
 import { useAuthSession } from "../../api/auth-session";
@@ -6,11 +6,20 @@ import { translateApiError } from "../../api/commerce-http";
 import type { VoucherDefinitionDto } from "../../api/commerce-types";
 import { useResource } from "../../api/useResource";
 import { Button, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/ui";
+import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
 import { MemberMascot } from "./MemberMascot";
 import { MemberLoyaltyPolicyDialog } from "./MemberLoyaltyPolicyDialog";
 import { LoyaltyWalletContent } from "./LoyaltyWalletContent";
 import { commerce, useMerchantContext } from "./member-context";
 import { OwnedVoucherCard, VoucherDefinitionCard } from "./VoucherCards";
+
+type OwnedDiscountFilter = "ALL" | "AVAILABLE" | "OTHER";
+
+function createIdempotencyKey() {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 export function MemberWallet() {
   const { merchantId, basePath } = useMerchantContext();
@@ -58,17 +67,25 @@ export function MemberVouchers() {
   const navigate = useNavigate();
   const isMember = user?.role === "MEMBER" && Boolean(accessToken);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingRedeem, setPendingRedeem] = useState<VoucherDefinitionDto | null>(null);
+  const [ownedFilter, setOwnedFilter] = useState<OwnedDiscountFilter>("ALL");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const idempotencyKeysRef = useRef<Record<number, string>>({});
+
   const catalog = useResource(
-    () => commerce.listPublicVoucherDefinitions(merchantId).then((response) => response.definitions),
+    () =>
+      commerce
+        .listPublicVoucherDefinitions(merchantId)
+        .then((response) => response.definitions.filter((item) => item.type === "DISCOUNT")),
     [merchantId],
   );
   const owned = useResource(
     () =>
       isMember && accessToken
-        ? commerce.listMemberVouchers(merchantId, accessToken).then((response) => response.vouchers)
+        ? commerce
+            .listMemberVouchers(merchantId, accessToken)
+            .then((response) => response.vouchers.filter((item) => item.type === "DISCOUNT"))
         : Promise.resolve([]),
     [merchantId, isMember, accessToken],
   );
@@ -80,21 +97,32 @@ export function MemberVouchers() {
     [merchantId, isMember, accessToken],
   );
 
-  async function redeem(definition: VoucherDefinitionDto) {
+  const filteredOwned = useMemo(() => {
+    const list = owned.data ?? [];
+    if (ownedFilter === "AVAILABLE") return list.filter((v) => v.status === "AVAILABLE");
+    if (ownedFilter === "OTHER") return list.filter((v) => v.status !== "AVAILABLE");
+    return list;
+  }, [owned.data, ownedFilter]);
+
+  function requestRedeem(definition: VoucherDefinitionDto) {
     if (!isMember || !accessToken) {
       navigate(`/login?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`);
       return;
     }
-    if (!accessToken || busyId !== null) return;
+    if (busyId !== null) return;
+    setActionError("");
+    setNotice("");
+    setPendingRedeem(definition);
+  }
+
+  async function confirmRedeem() {
+    if (!pendingRedeem || !accessToken || busyId !== null) return;
+    const definition = pendingRedeem;
     setBusyId(definition.id);
     setActionError("");
     setNotice("");
 
-    const key =
-      idempotencyKeysRef.current[definition.id] ||
-      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const key = idempotencyKeysRef.current[definition.id] || createIdempotencyKey();
     idempotencyKeysRef.current[definition.id] = key;
 
     try {
@@ -112,10 +140,12 @@ export function MemberVouchers() {
       );
       wallet.reload();
       catalog.reload();
+      setPendingRedeem(null);
       setNotice(
         `Đã đổi “${response.voucher.title}”. Số dư điểm mới: ${response.wallet.availablePoints.toLocaleString("vi-VN")} điểm.`,
       );
     } catch (reason) {
+      setPendingRedeem(null);
       setActionError(reason instanceof Error ? translateApiError(reason.message) : "Không thể đổi voucher");
     } finally {
       setBusyId(null);
@@ -123,7 +153,7 @@ export function MemberVouchers() {
   }
 
   if (catalog.loading || (isMember && (owned.loading || wallet.loading))) return <LoadingState cards={2} />;
-  if (catalog.error || (isMember && (owned.error || wallet.error)))
+  if (catalog.error || (isMember && (owned.error || wallet.error))) {
     return (
       <ErrorState
         message={catalog.error ?? owned.error ?? wallet.error ?? "Không tải được voucher"}
@@ -134,6 +164,7 @@ export function MemberVouchers() {
         }}
       />
     );
+  }
 
   return (
     <>
@@ -142,7 +173,7 @@ export function MemberVouchers() {
         action={
           <Button asChild variant="outline" size="sm">
             <Link to={`${basePath}/rewards`}>
-              <Gift size={15} aria-hidden="true" /> Quà tặng đã đổi
+              <Gift size={15} aria-hidden="true" /> Đổi quà tặng
             </Link>
           </Button>
         }
@@ -164,11 +195,11 @@ export function MemberVouchers() {
         </p>
       )}
       <section id="store-vouchers" className="mb-8">
-        <h2 className="mb-3 text-lg font-extrabold">Voucher của cửa hàng</h2>
+        <h2 className="mb-3 text-lg font-extrabold">Ưu đãi có thể đổi</h2>
         {!catalog.data?.length ? (
           <EmptyState
-            title="Chưa có voucher"
-            description="Cửa hàng chưa đăng voucher đang hoạt động."
+            title="Chưa có ưu đãi"
+            description="Cửa hàng chưa đăng voucher giảm giá đang hoạt động."
             action={
               <Button asChild variant="outline">
                 <Link to={basePath}>Xem gian hàng</Link>
@@ -188,8 +219,8 @@ export function MemberVouchers() {
                   voucher={voucher}
                   busy={busyId === voucher.id}
                   disabled={busyId !== null || (isMember && !canRedeem)}
-                  canRedeem={canRedeem}
-                  onRedeem={() => void redeem(voucher)}
+                  canRedeem={isMember ? canRedeem : true}
+                  onRedeem={() => requestRedeem(voucher)}
                 />
               );
             })}
@@ -198,15 +229,43 @@ export function MemberVouchers() {
       </section>
       {isMember && (
         <section>
-          <h2 className="mb-3 text-lg font-extrabold">Voucher của bạn</h2>
-          {!owned.data?.length ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold">Ví voucher của bạn</h2>
+            {Boolean(owned.data?.length) && (
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Lọc voucher của bạn">
+                {(
+                  [
+                    { key: "ALL", label: "Tất cả" },
+                    { key: "AVAILABLE", label: "Sẵn sàng dùng" },
+                    { key: "OTHER", label: "Đã dùng / Khác" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={ownedFilter === tab.key}
+                    onClick={() => setOwnedFilter(tab.key)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      ownedFilter === tab.key
+                        ? "bg-[#315e3c] text-white"
+                        : "border border-[#dbe3d9] bg-white text-[#42584a] hover:bg-[#edf4e9]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {!filteredOwned.length ? (
             <EmptyState
-              title="Bạn chưa có voucher"
-              description="Voucher đã đổi tại cửa hàng này sẽ xuất hiện ở đây."
+              title={owned.data?.length ? "Không có voucher ở mục này" : "Bạn chưa có voucher"}
+              description="Voucher giảm giá đã đổi tại cửa hàng này sẽ xuất hiện ở đây."
               action={
                 catalog.data?.length ? (
                   <Button asChild variant="outline">
-                    <a href="#store-vouchers">Xem voucher có thể đổi</a>
+                    <a href="#store-vouchers">Xem ưu đãi có thể đổi</a>
                   </Button>
                 ) : (
                   <Button asChild variant="outline">
@@ -217,77 +276,32 @@ export function MemberVouchers() {
             />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {owned.data.map((voucher) => (
-                <OwnedVoucherCard key={voucher.id} voucher={voucher} />
+              {filteredOwned.map((voucher) => (
+                <OwnedVoucherCard
+                  key={voucher.id}
+                  voucher={voucher}
+                  useHref={`${basePath}/products`}
+                />
               ))}
             </div>
           )}
         </section>
       )}
-    </>
-  );
-}
-
-export function MemberRewards() {
-  const { merchantId, basePath } = useMerchantContext();
-  const { accessToken, user } = useAuthSession();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const isMember = user?.role === "MEMBER" && Boolean(accessToken);
-  const resource = useResource(
-    async () =>
-      isMember && accessToken
-        ? {
-            owned: (await commerce.listMemberVouchers(merchantId, accessToken)).vouchers.filter(
-              (voucher) => voucher.type === "REWARD",
-            ),
-            catalog: [] as VoucherDefinitionDto[],
-          }
-        : {
-            owned: [],
-            catalog: (await commerce.listPublicVoucherDefinitions(merchantId)).definitions.filter(
-              (voucher) => voucher.type === "REWARD",
-            ),
-          },
-    [merchantId, isMember, accessToken],
-  );
-  return (
-    <>
-      <PageHeader title="Quà tặng" />
-      {resource.loading ? (
-        <LoadingState cards={2} />
-      ) : resource.error ? (
-        <ErrorState message={resource.error} retry={resource.reload} />
-      ) : !(isMember ? resource.data?.owned.length : resource.data?.catalog.length) ? (
-        <EmptyState
-          title="Chưa có quà tặng"
-          description="Voucher quà đã nhận sẽ xuất hiện tại đây."
-          action={
-            <Button asChild variant="outline">
-              <Link to={`${basePath}/vouchers`}>Đổi quà từ voucher</Link>
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {isMember
-            ? resource.data?.owned.map((voucher) => <OwnedVoucherCard key={voucher.id} voucher={voucher} />)
-            : resource.data?.catalog.map((voucher) => (
-                <VoucherDefinitionCard
-                  key={voucher.id}
-                  voucher={voucher}
-                  busy={false}
-                  disabled={false}
-                  canRedeem={false}
-                  onRedeem={() =>
-                    navigate(
-                      `/login?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
-                    )
-                  }
-                />
-              ))}
-        </div>
-      )}
+      <ConfirmActionDialog
+        open={pendingRedeem !== null}
+        onOpenChange={(open) => {
+          if (!open && busyId === null) setPendingRedeem(null);
+        }}
+        title="Xác nhận đổi voucher?"
+        description={
+          pendingRedeem
+            ? `Bạn sẽ dùng ${pendingRedeem.pointsCost.toLocaleString("vi-VN")} điểm để đổi voucher “${pendingRedeem.title}”.`
+            : ""
+        }
+        confirmLabel="Xác nhận đổi"
+        busy={busyId !== null}
+        onConfirm={() => void confirmRedeem()}
+      />
     </>
   );
 }

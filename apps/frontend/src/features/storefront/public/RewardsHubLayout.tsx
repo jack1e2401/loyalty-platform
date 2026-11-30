@@ -10,10 +10,14 @@ export function RewardsHubLayout() {
   const { pathname } = useLocation();
   const { user } = useAuthSession();
   if (!shell) return <Outlet />;
+  const isMember = user?.role === "MEMBER";
   const tabs = [
-    { path: `${shell.basePath}/challenges`, label: "Nhiệm vụ" },
-    { path: `${shell.basePath}/vouchers`, label: "Ưu đãi" },
-    { path: `${shell.basePath}/rewards`, label: "Đổi quà" },
+    { path: `${shell.basePath}/challenges`, label: "Nhiệm vụ", prefix: true },
+    { path: `${shell.basePath}/vouchers`, label: "Ưu đãi", prefix: false },
+    { path: `${shell.basePath}/rewards`, label: "Đổi quà", prefix: false },
+    ...(isMember
+      ? [{ path: `${shell.basePath}/rewards/history`, label: "Lịch sử đổi quà", prefix: false }]
+      : []),
   ];
   const detail = /^\/s\/[^/]+\/challenges\/[^/]+/.test(pathname);
   return (
@@ -24,7 +28,9 @@ export function RewardsHubLayout() {
           className="mb-5 flex gap-2 overflow-x-auto border-b border-[#e5ece3]"
         >
           {tabs.map((tab) => {
-            const active = pathname === tab.path || pathname.startsWith(`${tab.path}/`);
+            const active = tab.prefix
+              ? pathname === tab.path || pathname.startsWith(`${tab.path}/`)
+              : pathname === tab.path;
             return (
               <Link
                 key={tab.path}
@@ -38,7 +44,7 @@ export function RewardsHubLayout() {
           })}
         </nav>
       )}
-      {user?.role !== "MEMBER" && (pathname === tabs[1].path || pathname === tabs[2].path) ? (
+      {!isMember && (pathname === tabs[1].path || pathname === tabs[2].path) ? (
         <PublicVoucherCatalog
           merchantId={shell.merchantId}
           basePath={shell.basePath}
@@ -65,7 +71,9 @@ function PublicVoucherCatalog({
       commerce
         .listPublicVoucherDefinitions(merchantId)
         .then((response) =>
-          response.definitions.filter((item) => item.isActive && (!rewardsOnly || item.type === "REWARD")),
+          response.definitions.filter((item) =>
+            item.isActive && item.type === (rewardsOnly ? "REWARD" : "DISCOUNT"),
+          ),
         ),
     [merchantId, rewardsOnly],
   );

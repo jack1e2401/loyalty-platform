@@ -26,6 +26,7 @@ import {
   MemberOrderResult,
   MemberOrders,
   MemberProduct,
+  MemberRewardHistory,
   MemberRewards,
   MemberStorefront,
   MemberVouchers,
@@ -108,6 +109,9 @@ function BackendRoutes() {
           <Route path="challenges/:challengeId" element={<ChallengeDetailPage />} />
           <Route path="vouchers" element={<MemberVouchers />} />
           <Route path="rewards" element={<MemberRewards />} />
+          <Route element={<StorefrontAuthGate />}>
+            <Route path="rewards/history" element={<MemberRewardHistory />} />
+          </Route>
         </Route>
         <Route element={<StorefrontAuthGate />}>
           <Route path="cart" element={<MemberCart />} />
@@ -128,6 +132,7 @@ function BackendRoutes() {
           <Route path="wallet" element={<MemberWallet />} />
           <Route path="vouchers" element={<MemberVouchers />} />
           <Route path="rewards" element={<MemberRewards />} />
+          <Route path="rewards/history" element={<MemberRewardHistory />} />
           <Route path="orders" element={<MemberOrders />} />
           <Route path="orders/:orderId" element={<MemberOrderResult />} />
         </Route>

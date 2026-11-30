@@ -20,7 +20,7 @@ vi.mock("../../../../apps/frontend/src/api/commerce-http", async (importOriginal
 import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { AuthSessionProvider } from "../../../../apps/frontend/src/api/auth-session";
-import { MemberVouchers, MemberWallet } from "../../../../apps/frontend/src/features/member/MemberLoyaltyPages";
+import { MemberRewardHistory, MemberRewards, MemberVouchers, MemberWallet } from "../../../../apps/frontend/src/features/member/BackendMemberPages";
 
 function MemberContextLayout({ merchantId }: { merchantId: number }) {
   return (
@@ -58,6 +58,8 @@ function renderMemberPage(initialEntry: string, element: React.ReactNode) {
           >
             <Route path="wallet" element={element} />
             <Route path="vouchers" element={element} />
+            <Route path="rewards" element={element} />
+            <Route path="rewards/history" element={element} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -160,6 +162,8 @@ describe("Member wallet & vouchers experience", () => {
 
     const redeemButton = screen.getByRole("button", { name: /đổi voucher/i });
     fireEvent.click(redeemButton);
+    expect(idempotencyKeysUsed).toHaveLength(0);
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận đổi" }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
@@ -169,7 +173,8 @@ describe("Member wallet & vouchers experience", () => {
     const firstKey = idempotencyKeysUsed[0];
     expect(firstKey).toBeTruthy();
 
-    fireEvent.click(redeemButton);
+    fireEvent.click(screen.getByRole("button", { name: /đổi voucher/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận đổi" }));
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toBeInTheDocument();
@@ -179,7 +184,8 @@ describe("Member wallet & vouchers experience", () => {
     expect(idempotencyKeysUsed).toHaveLength(2);
     expect(idempotencyKeysUsed[1]).toBe(firstKey);
 
-    fireEvent.click(redeemButton);
+    fireEvent.click(screen.getByRole("button", { name: /đổi voucher/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận đổi" }));
 
     await waitFor(() => {
       expect(idempotencyKeysUsed).toHaveLength(3);
@@ -317,9 +323,126 @@ describe("Member wallet & vouchers experience", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Bạn chưa có voucher")).toBeInTheDocument();
-      const actionLink = screen.getByRole("link", { name: /xem voucher có thể đổi/i });
+      const actionLink = screen.getByRole("link", { name: /xem ưu đãi có thể đổi/i });
       expect(actionLink).toBeInTheDocument();
       expect(actionLink).toHaveAttribute("href", "#store-vouchers");
     });
+  });
+
+  it("separates DISCOUNT vouchers from REWARD gifts and supports reward history filtering", async () => {
+    const definitions = [
+      {
+        id: 5,
+        merchantId: 7,
+        type: "DISCOUNT" as const,
+        title: "Giảm 20k",
+        pointsCost: 50,
+        discountAmount: "20000",
+        rewardDescription: null,
+        rewardProductId: null,
+        isActive: true,
+        availableQuantity: 10,
+        issuedQuantity: 10,
+      },
+      {
+        id: 6,
+        merchantId: 7,
+        type: "REWARD" as const,
+        title: "Ly giữ nhiệt",
+        pointsCost: 120,
+        discountAmount: null,
+        rewardDescription: "Ly giữ nhiệt IncomSG",
+        rewardProductId: 99,
+        rewardProductName: "Ly giữ nhiệt",
+        isActive: true,
+        availableQuantity: 5,
+        issuedQuantity: 5,
+      },
+    ];
+    const memberVouchers = [
+      {
+        id: 101,
+        definitionId: 5,
+        merchantId: 7,
+        memberId: 9,
+        title: "Giảm 20k",
+        type: "DISCOUNT" as const,
+        status: "AVAILABLE" as const,
+        pointsCost: 50,
+        discountAmount: "20000",
+        rewardDescription: null,
+        redeemedAt: "2026-11-11T12:00:00.000Z",
+        usedAt: null,
+      },
+      {
+        id: 102,
+        definitionId: 6,
+        merchantId: 7,
+        memberId: 9,
+        title: "Ly giữ nhiệt",
+        type: "REWARD" as const,
+        status: "PENDING_FULFILLMENT" as const,
+        pointsCost: 120,
+        discountAmount: null,
+        rewardDescription: "Ly giữ nhiệt IncomSG",
+        redeemedAt: "2026-11-12T12:00:00.000Z",
+        usedAt: null,
+      },
+      {
+        id: 103,
+        definitionId: 6,
+        merchantId: 7,
+        memberId: 9,
+        title: "Bình nước",
+        type: "REWARD" as const,
+        status: "FULFILLED" as const,
+        pointsCost: 100,
+        discountAmount: null,
+        rewardDescription: "Bình nước thể thao",
+        redeemedAt: "2026-11-10T12:00:00.000Z",
+        usedAt: null,
+        fulfilledAt: "2026-11-11T08:00:00.000Z",
+        note: "Đã trao tại quầy",
+      },
+    ];
+    const wallet = {
+      merchantId: 7,
+      exactBalance: "500",
+      availablePoints: 500,
+      fractionalCarry: "0",
+      pointDebt: "0",
+      netLifetimeEarned: "500",
+      lifetimeEarnedPoints: 500,
+      tier: "BRONZE" as const,
+      policy: { merchantId: 7, vndPerPoint: 10000, isActive: true, tiers: [] },
+      transactions: [],
+    };
+
+    mockFetchHandler = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/merchants/7/vouchers")) return Response.json({ definitions });
+      if (url.includes("/api/member/merchants/7/vouchers")) return Response.json({ vouchers: memberVouchers });
+      if (url.includes("/api/member/merchants/7/wallet")) return Response.json({ wallet });
+      return Response.json({ error: "Not found" }, { status: 404 });
+    });
+
+    renderMemberPage("/member/7/vouchers", <MemberVouchers />);
+    await waitFor(() => expect(screen.getAllByText("Giảm 20k").length).toBeGreaterThan(0));
+    expect(screen.queryByText("Ly giữ nhiệt")).not.toBeInTheDocument();
+    cleanup();
+
+    renderMemberPage("/member/7/rewards", <MemberRewards />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument());
+    expect(screen.queryByText("Giảm 20k")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Lịch sử đổi quà \(1 chờ nhận\)/i })).toBeInTheDocument();
+    cleanup();
+
+    renderMemberPage("/member/7/rewards/history", <MemberRewardHistory />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument();
+    expect(screen.getByText(/Đã trao tại quầy/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Đã nhận (1)" }));
+    expect(screen.queryByRole("heading", { name: "Ly giữ nhiệt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument();
   });
 });
