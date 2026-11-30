@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 type MobileCardSlideshowProps<T> = {
   items: T[];
@@ -16,8 +16,10 @@ export function MobileCardSlideshow<T>({
   autoPlayMs = 4000,
 }: MobileCardSlideshowProps<T>) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef({ active: false, startX: 0, startScrollLeft: 0, moved: false });
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -27,7 +29,7 @@ export function MobileCardSlideshow<T>({
   }, [items.length]);
 
   useEffect(() => {
-    if (items.length <= 1 || paused) return;
+    if (items.length <= 1 || paused || isDragging) return;
     if (
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
@@ -49,7 +51,55 @@ export function MobileCardSlideshow<T>({
     }, autoPlayMs);
 
     return () => window.clearInterval(timer);
-  }, [items.length, paused, autoPlayMs]);
+  }, [items.length, paused, isDragging, autoPlayMs]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    function handleMouseMove(event: globalThis.MouseEvent) {
+      const track = trackRef.current;
+      if (!track || !dragRef.current.active) return;
+      const deltaX = event.clientX - dragRef.current.startX;
+      if (Math.abs(deltaX) > 6) {
+        dragRef.current.moved = true;
+      }
+      track.scrollLeft = dragRef.current.startScrollLeft - deltaX;
+    }
+
+    function handleMouseUp() {
+      if (!dragRef.current.active) return;
+      dragRef.current.active = false;
+      setIsDragging(false);
+    }
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isDragging]);
+
+  function handleMouseDown(event: MouseEvent<HTMLDivElement>) {
+    if (event.button !== 0 || items.length <= 1) return;
+    const track = trackRef.current;
+    if (!track) return;
+    dragRef.current = {
+      active: true,
+      startX: event.clientX,
+      startScrollLeft: track.scrollLeft,
+      moved: false,
+    };
+    setIsDragging(true);
+  }
+
+  function handleClickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (dragRef.current.moved) {
+      event.preventDefault();
+      event.stopPropagation();
+      dragRef.current.moved = false;
+    }
+  }
 
   function handleScroll() {
     const track = trackRef.current;
@@ -83,13 +133,17 @@ export function MobileCardSlideshow<T>({
         role="region"
         aria-label={label}
         onScroll={handleScroll}
+        onMouseDown={handleMouseDown}
+        onClickCapture={handleClickCapture}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onTouchStart={() => setPaused(true)}
         onTouchEnd={() => setPaused(false)}
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden"
+        className={`flex gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden ${
+          isDragging ? "cursor-grabbing select-none snap-none" : "cursor-grab snap-x snap-mandatory sm:cursor-auto"
+        }`}
       >
         {items.map((item) => (
           <div
