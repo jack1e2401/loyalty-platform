@@ -1,3 +1,4 @@
+import { hasRichContent, sanitizeRichHtml, stripHtmlToText } from "../../../lib/html-sanitizer.js";
 import { HttpError } from "../../../lib/http-error.js";
 import type {
   MerchantProductListQuery,
@@ -26,6 +27,8 @@ const createFields = [...sharedFields, "kind", "initialQuantity"];
 const patchFields = [...sharedFields, "status"];
 const imageItemFields = ["url", "altText", "sortOrder"];
 const htmlTagPattern = /<\/?[a-zA-Z][^>]*>|<script\b/i;
+const maxRichHtmlLength = 20_000;
+const maxRichTextLength = 5_000;
 
 function readObject(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -61,10 +64,15 @@ function readDescription(value: unknown): string | null {
 
 function readRichDescription(value: unknown): string | null {
   if (value === null) return null;
-  if (typeof value !== "string" || value.length > 5000 || htmlTagPattern.test(value)) {
+  if (typeof value !== "string" || value.length > maxRichHtmlLength || /data:image\//i.test(value)) {
     throw new HttpError(400, "INVALID_INPUT");
   }
-  return value;
+  const sanitized = sanitizeRichHtml(value);
+  if (!hasRichContent(sanitized)) return null;
+  if (stripHtmlToText(sanitized).length > maxRichTextLength) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  return sanitized;
 }
 
 function readSku(value: unknown): string | null {

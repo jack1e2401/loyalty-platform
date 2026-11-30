@@ -285,9 +285,10 @@ describe("Workstream B — Product Catalog V2 UI", () => {
     fireEvent.change(screen.getByLabelText("Giá (VND)"), { target: { value: "55000" } });
     fireEvent.change(screen.getByLabelText("Ngưỡng cảnh báo tồn kho thấp"), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
-    fireEvent.change(screen.getByLabelText("Mô tả chi tiết"), {
-      target: { value: "Bột Uji Matcha" },
-    });
+    const richEditor = screen.getByRole("textbox", { name: "Mô tả chi tiết" });
+    richEditor.innerHTML = "<p>Bột Uji Matcha</p>";
+    fireEvent.input(richEditor);
+    await new Promise((resolve) => setTimeout(resolve, 30));
     fireEvent.click(screen.getByRole("button", { name: "Thêm ảnh" }));
     fireEvent.change(screen.getByLabelText("URL ảnh 1"), {
       target: { value: "/uploads/merchant-7/matcha.jpg" },
@@ -304,10 +305,10 @@ describe("Workstream B — Product Catalog V2 UI", () => {
         sku: "MAT-01",
         price: "55000",
         lowStockThreshold: 8,
-        richDescription: "Bột Uji Matcha",
         imageUrl: "/uploads/merchant-7/matcha.jpg",
         images: [{ url: "/uploads/merchant-7/matcha.jpg", altText: null, sortOrder: 0 }],
       });
+      expect(String((postCall?.body as { richDescription?: string })?.richDescription ?? "")).toContain("Bột Uji Matcha");
     });
   }, 20_000);
 

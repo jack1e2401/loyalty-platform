@@ -1,3 +1,4 @@
+import { hasRichContent, sanitizeRichHtml, stripHtmlToText } from "../../../lib/html-sanitizer.js";
 import { HttpError } from "../../../lib/http-error.js";
 import type { EventStatus } from "../../../generated/prisma/enums.js";
 import type {
@@ -57,6 +58,17 @@ function readRequiredText(value: unknown, maxLength: number): string {
   const trimmed = value.trim();
   if (trimmed.length < 1 || trimmed.length > maxLength) invalidInput();
   return trimmed;
+}
+
+function readRequiredRichDescription(value: unknown): string {
+  if (typeof value !== "string" || value.length > 20_000 || /data:image\//i.test(value)) {
+    invalidInput();
+  }
+  const sanitized = sanitizeRichHtml(value);
+  if (!hasRichContent(sanitized) || stripHtmlToText(sanitized).length > 5000) {
+    invalidInput();
+  }
+  return sanitized;
 }
 
 function readEventSlug(value: unknown): string {
@@ -159,7 +171,7 @@ export function readCreateEventInput(value: unknown): CreateEventInput {
   rejectUnexpectedFields(input, ALLOWED_EVENT_FIELDS);
 
   const title = readRequiredText(input.title, 191);
-  const description = readRequiredText(input.description, 5000);
+  const description = readRequiredRichDescription(input.description);
   const startAt = readIsoDate(input.startAt);
   const endAt = readIsoDate(input.endAt);
   if (endAt.getTime() <= startAt.getTime()) {
@@ -192,7 +204,7 @@ export function readUpdateEventInput(value: unknown): UpdateEventInput {
   const patch: UpdateEventInput = {};
   if ("title" in input) patch.title = readRequiredText(input.title, 191);
   if ("slug" in input) patch.slug = readEventSlug(input.slug);
-  if ("description" in input) patch.description = readRequiredText(input.description, 5000);
+  if ("description" in input) patch.description = readRequiredRichDescription(input.description);
   if ("bannerUrl" in input) patch.bannerUrl = readBannerUrl(input.bannerUrl);
   if ("startAt" in input) patch.startAt = readIsoDate(input.startAt);
   if ("endAt" in input) patch.endAt = readIsoDate(input.endAt);

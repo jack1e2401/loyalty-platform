@@ -5,6 +5,7 @@ import { useAuthSession } from "../../api/auth-session";
 import type { ProductDto } from "../../api/commerce-types";
 import { resolveStorefrontAssetUrl } from "../../api/storefront-client";
 import { Button, Input } from "../../components/ui";
+import { RichTextContent } from "../../components/ui/RichTextContent";
 import { money } from "../../lib/utils";
 import { useEnsureMembership } from "../customers/useEnsureMembership";
 import { useStorefrontShell } from "../storefront/shared/storefront-context";
@@ -148,9 +149,7 @@ export function ProductDetailContent({ slug, product }: { slug: string; product:
           {product.richDescription && (
             <div className="mt-4 rounded-2xl bg-[#f7f9f5] p-4">
               <h2 className="text-xs font-bold uppercase tracking-wide text-[#55705b]">Chi tiết sản phẩm</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#3f5345] break-words">
-                {product.richDescription}
-              </p>
+              <RichTextContent html={product.richDescription} className="mt-2 text-[#3f5345]" />
             </div>
           )}
 

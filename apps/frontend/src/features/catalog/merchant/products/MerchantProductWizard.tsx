@@ -2,12 +2,16 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Card, Flex, Form, Input, InputNumber, Select, Steps } from "antd";
 import { createCommerceClient, translateApiError } from "../../../../api/commerce-http";
 import type { ProductCategoryDto, ProductDto } from "../../../../api/commerce-types";
+import { createStorefrontClient } from "../../../../api/storefront-client";
+import { RichTextEditor } from "../../../../components/ui/RichTextEditor";
+import { hasRichEditorContent } from "../../../../lib/rich-text";
 import { CmsPageHeader } from "../../../merchant/cms";
 import { MerchantProductGalleryEditor } from "./MerchantProductGalleryEditor";
 import { ProductReview } from "./ProductReview";
 import { initialProductForm, validateProductBasics, type ProductFormState } from "./product-form";
 
 const api = createCommerceClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
+const storefrontApi = createStorefrontClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
 
 export function MerchantProductWizard({
   product,
@@ -66,7 +70,7 @@ export function MerchantProductWizard({
       .filter((image) => image.url.length > 0);
     const categoryId = form.categoryId ? Number(form.categoryId) : null;
     const sku = form.sku.trim() || null;
-    const richDescription = form.richDescription.trim() ? form.richDescription : null;
+    const richDescription = hasRichEditorContent(form.richDescription) ? form.richDescription : null;
     const threshold = Number(form.lowStockThreshold || "5");
     try {
       if (isNew) {
@@ -227,14 +231,14 @@ export function MerchantProductWizard({
                     onChange={(event) => update({ description: event.target.value })}
                   />
                 </Form.Item>
-                <Form.Item label="Mô tả chi tiết" htmlFor="merchant-product-rich-description">
-                  <Input.TextArea
+                <Form.Item label="Mô tả chi tiết">
+                  <RichTextEditor
                     id="merchant-product-rich-description"
-                    rows={5}
-                    maxLength={5000}
-                    placeholder="Thông tin nguồn gốc, hướng dẫn bảo quản…"
+                    ariaLabel="Mô tả chi tiết"
                     value={form.richDescription}
-                    onChange={(event) => update({ richDescription: event.target.value })}
+                    onChange={(html) => update({ richDescription: html })}
+                    onUploadImage={(file) => storefrontApi.uploadMedia(file, token).then((r) => r.url)}
+                    placeholder="Thông tin nguồn gốc, hướng dẫn bảo quản, ảnh minh họa…"
                   />
                 </Form.Item>
                 <MerchantProductGalleryEditor

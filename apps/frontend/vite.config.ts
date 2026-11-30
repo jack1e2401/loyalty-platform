@@ -4,6 +4,11 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      "/uploads": "http://localhost:3000",
+    },
+  },
   optimizeDeps: {
     include: ["uplot"],
   },

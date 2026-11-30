@@ -1,5 +1,7 @@
 import { Card, Descriptions } from "antd";
 import type { ProductCategoryDto } from "../../../../api/commerce-types";
+import { RichTextContent } from "../../../../components/ui/RichTextContent";
+import { hasRichEditorContent } from "../../../../lib/rich-text";
 import type { ProductFormState } from "./product-form";
 
 type Props = {
@@ -35,7 +37,11 @@ export function ProductReview({ form, categories, isNew }: Props) {
           <div className="whitespace-pre-wrap break-words">{form.description || "—"}</div>
         </Descriptions.Item>
         <Descriptions.Item label="Mô tả chi tiết" span="filled">
-          <div className="whitespace-pre-wrap break-words">{form.richDescription || "—"}</div>
+          {hasRichEditorContent(form.richDescription) ? (
+            <RichTextContent html={form.richDescription} />
+          ) : (
+            <span>—</span>
+          )}
         </Descriptions.Item>
       </Descriptions>
       <div className="flex flex-wrap gap-3">

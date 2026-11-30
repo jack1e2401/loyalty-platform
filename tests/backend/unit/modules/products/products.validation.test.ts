@@ -112,23 +112,33 @@ test("accepts catalog V2 fields (sku, categoryId, lowStockThreshold, richDescrip
   ]);
 });
 
-test("rejects invalid sku, threshold, HTML in richDescription, and > 10 gallery images", () => {
+test("rejects invalid sku, threshold, base64 images, oversized richDescription, and > 10 gallery images", () => {
   assert.throws(() => readProductInput({ name: "A", price: "1000", sku: "   " }), invalidInput);
   assert.throws(() => readProductInput({ name: "A", price: "1000", sku: "x".repeat(65) }), invalidInput);
   assert.throws(() => readProductInput({ name: "A", price: "1000", lowStockThreshold: -1 }), invalidInput);
   assert.throws(() => readProductInput({ name: "A", price: "1000", lowStockThreshold: 100_001 }), invalidInput);
   assert.throws(
-    () => readProductInput({ name: "A", price: "1000", richDescription: "<script>alert(1)</script>" }),
-    invalidInput,
-  );
-  assert.throws(
-    () => readProductInput({ name: "A", price: "1000", richDescription: "<p>Hello</p>" }),
+    () => readProductInput({ name: "A", price: "1000", richDescription: '<img src="data:image/png;base64,abc">' }),
     invalidInput,
   );
   assert.throws(
     () => readProductInput({ name: "A", price: "1000", richDescription: "x".repeat(5001) }),
     invalidInput,
   );
+  assert.throws(
+    () => readProductInput({ name: "A", price: "1000", richDescription: `<p>${"x".repeat(20_000)}</p>` }),
+    invalidInput,
+  );
+
+  const sanitizedScript = readProductInput({ name: "A", price: "1000", richDescription: "<script>alert(1)</script>" });
+  assert.equal(sanitizedScript.richDescription, null);
+
+  const validRich = readProductInput({
+    name: "A",
+    price: "1000",
+    richDescription: '<p>Hello <strong>World</strong></p><img src="/uploads/merchant-1/a.png"><script>alert(1)</script>',
+  });
+  assert.equal(validRich.richDescription, '<p>Hello <strong>World</strong></p><img src="/uploads/merchant-1/a.png">');
 
   const elevenImages = Array.from({ length: 11 }, (_, idx) => ({ url: `/images/p-${idx}.jpg` }));
   assert.throws(() => readProductInput({ name: "A", price: "1000", images: elevenImages }), invalidInput);
