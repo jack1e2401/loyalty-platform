@@ -67,7 +67,11 @@ export function toMemberVoucherDto(item: OwnedVoucherRecord): MemberVoucherDto {
   };
 }
 
-export function toRewardItemDto(item: RewardRecord): RewardItemDto {
+export function toRewardItemDto(
+  item: Omit<RewardRecord, "membership"> & {
+    membership: { merchantId: number; memberId: number; member: { email: string; name?: string | null } };
+  },
+): RewardItemDto {
   return {
     id: item.id,
     memberVoucherId: item.id,
@@ -75,6 +79,7 @@ export function toRewardItemDto(item: RewardRecord): RewardItemDto {
     merchantId: item.membership.merchantId,
     memberId: item.membership.memberId,
     memberEmail: item.membership.member.email,
+    memberName: item.membership.member.name ?? null,
     title: item.snapshotTitle,
     type: item.snapshotType,
     status: item.status,
@@ -212,7 +217,7 @@ export const voucherReadRepository = {
         },
       },
       include: {
-        membership: { include: { member: { select: { email: true } } } },
+        membership: { include: { member: { select: { email: true, name: true } } } },
         definition: true,
         activeReservation: true,
       },

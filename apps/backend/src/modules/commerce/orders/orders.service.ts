@@ -27,10 +27,22 @@ export const ordersService = {
     return ordersRepository.listMerchantOrders(merchant.id);
   },
 
-  async listMerchantOrdersPage(ownerId: number, page: number, limit: number, search: string, status: string) {
+  async listMerchantOrdersPage(
+    ownerId: number,
+    page: number,
+    limit: number,
+    search: string,
+    status: string,
+    options?: {
+      from?: Date;
+      to?: Date;
+      sortBy?: "createdAt" | "paidAt" | "total";
+      sortOrder?: "asc" | "desc";
+    },
+  ) {
     const merchant = await merchantRepository.findActiveStoreByOwner(ownerId);
     if (!merchant) throw new HttpError(403, "MERCHANT_NOT_ACTIVE");
-    return ordersRepository.listMerchantOrdersPage(merchant.id, page, limit, search, status);
+    return ordersRepository.listMerchantOrdersPage(merchant.id, page, limit, search, status, options);
   },
 
   async getMerchantOrder(ownerId: number, orderId: number, paging?: { page: number; limit: number }) {

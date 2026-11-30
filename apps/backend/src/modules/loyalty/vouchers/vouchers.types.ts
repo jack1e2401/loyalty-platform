@@ -38,6 +38,7 @@ export interface MemberVoucherDto {
 export interface RewardItemDto extends MemberVoucherDto {
   memberVoucherId: number;
   memberEmail: string;
+  memberName?: string | null;
   requestedAt: string;
   fulfilledAt: string | null;
   fulfilledById: number | null;
