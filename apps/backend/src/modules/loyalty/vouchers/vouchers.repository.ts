@@ -30,6 +30,7 @@ import {
   voucherReadRepository,
 } from "./vouchers.read.repository.js";
 import { idempotencyRepository } from "../../platform/idempotency/idempotency.repository.js";
+import { refundTurnForCancelledReward } from "../../engagement/gamification/gamification.turns.js";
 
 export const vouchersRepository = {
   ...voucherReadRepository,
@@ -467,33 +468,48 @@ export const vouchersRepository = {
           });
 
           const pointsRefund = points(voucher.snapshotPointsCost);
-          const balanceAfter = points(wallet.exactBalance).plus(pointsRefund);
+          if (pointsRefund.gt(0)) {
+            const balanceAfter = points(wallet.exactBalance).plus(pointsRefund);
 
-          const updateWallet = await tx.loyaltyWallet.updateMany({
-            where: { id: wallet.id, exactBalance: wallet.exactBalance },
-            data: {
-              exactBalance: { increment: pointsRefund },
-            },
-          });
-          if (updateWallet.count !== 1) {
-            throw Object.assign(new Error("Concurrent wallet update"), {
-              code: "P2034",
+            const updateWallet = await tx.loyaltyWallet.updateMany({
+              where: { id: wallet.id, exactBalance: wallet.exactBalance },
+              data: {
+                exactBalance: { increment: pointsRefund },
+              },
+            });
+            if (updateWallet.count !== 1) {
+              throw Object.assign(new Error("Concurrent wallet update"), {
+                code: "P2034",
+              });
+            }
+
+            await tx.pointTransaction.create({
+              data: {
+                walletId: wallet.id,
+                type: "REDEMPTION_REVERSAL",
+                delta: pointsRefund,
+                balanceAfter,
+                reason,
+                eventRef: `reward-cancellation-${voucher.id}`,
+                source: "MERCHANT_REWARD_CANCELLATION",
+                actorId: ownerId,
+                memberRewardId: voucher.id,
+              },
             });
           }
 
-          await tx.pointTransaction.create({
-            data: {
-              walletId: wallet.id,
-              type: "REDEMPTION_REVERSAL",
-              delta: pointsRefund,
-              balanceAfter,
-              reason,
-              eventRef: `reward-cancellation-${voucher.id}`,
-              source: "MERCHANT_REWARD_CANCELLATION",
-              actorId: ownerId,
-              memberRewardId: voucher.id,
-            },
+          const gamePlayLog = await tx.gamePlayLog.findUnique({
+            where: { memberRewardId: voucher.id },
+            select: { campaignId: true, membershipId: true },
           });
+          if (gamePlayLog) {
+            await refundTurnForCancelledReward(tx, {
+              membershipId: gamePlayLog.membershipId,
+              campaignId: gamePlayLog.campaignId,
+              memberRewardId: voucher.id,
+              reason: `Hoàn lượt do hủy trao quà #${voucher.id}: ${reason}`,
+            });
+          }
 
           const [updatedVoucher, updatedWallet] = await Promise.all([
             tx.memberReward.findUniqueOrThrow({

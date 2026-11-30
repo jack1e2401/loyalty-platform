@@ -1,5 +1,5 @@
 import { Prisma } from "../../../generated/prisma/client.js";
-import type { ChallengeType, ChallengeStatus } from "../../../generated/prisma/enums.js";
+import type { ChallengeRewardMode, ChallengeType, ChallengeStatus } from "../../../generated/prisma/enums.js";
 import { prisma } from "../../../lib/prisma.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { merchantService } from "../../merchants/profile/merchant.service.js";
@@ -7,14 +7,14 @@ import { withTransactionRetry } from "../../../lib/prisma-transaction.js";
 import { lockChallenge, recordChallengeProgress, settleChallengeRewards } from "./challenges.rewards.js";
 import { buildDefaultChallengeMilestones, type ChallengeMilestoneInput } from "./challenges.milestones.js";
 
-export type ChallengeInput = { title: string; description: string; type: ChallengeType; targetValue: Prisma.Decimal; rewardPoints: Prisma.Decimal; budgetTotal: Prisma.Decimal; startsAt: Date; endsAt: Date; isFeatured: boolean; milestones: ChallengeMilestoneInput[]; maxRewardRecipients?: number | null; status?: "DRAFT" | "ACTIVE" };
+export type ChallengeInput = { title: string; description: string; type: ChallengeType; targetValue: Prisma.Decimal; rewardMode?: ChallengeRewardMode; rewardPoints: Prisma.Decimal; rewardTurns?: number; gameCampaignId?: number | null; requireConsecutive?: boolean; budgetTotal: Prisma.Decimal; startsAt: Date; endsAt: Date; isFeatured: boolean; milestones: ChallengeMilestoneInput[]; maxRewardRecipients?: number | null; status?: "DRAFT" | "ACTIVE" };
 export type ChallengePatch = Partial<ChallengeInput>;
-type StoredMilestone = { position: number; thresholdValue: string; title: string; description: string };
+type StoredMilestone = { position: number; thresholdValue: string; title: string; description: string; rewardPoints?: string; rewardTurns?: number };
 type ChallengeRow = Prisma.ChallengeGetPayload<{ include: { _count: { select: { progresses: true } } } }> & { inProgressCount?: number; completedCount?: number; waitingBudgetCount?: number };
 const challengeInclude = { _count: { select: { progresses: true } } } as const;
 const pagination = (page: number, limit: number, totalItems: number) => ({ page, limit, totalItems, totalPages: totalItems ? Math.ceil(totalItems / limit) : 0 });
 const paged = (query: Record<string, unknown>) => ({ page: Math.max(1, Number(query.page) || 1), limit: Math.min(100, Math.max(1, Number(query.limit) || 20)) });
-const publicSelect = { id: true, merchantId: true, title: true, description: true, type: true, status: true, targetValue: true, rewardPoints: true, startsAt: true, endsAt: true, isFeatured: true, maxRewardRecipients: true, rewardSlotsClaimed: true, milestones: true } as const;
+const publicSelect = { id: true, merchantId: true, title: true, description: true, type: true, status: true, targetValue: true, rewardMode: true, rewardPoints: true, rewardTurns: true, gameCampaignId: true, requireConsecutive: true, startsAt: true, endsAt: true, isFeatured: true, maxRewardRecipients: true, rewardSlotsClaimed: true, milestones: true } as const;
 const quota = (c: { maxRewardRecipients: number | null; rewardSlotsClaimed: number }) => ({
   maxRewardRecipients: c.maxRewardRecipients,
   rewardSlotsRemaining: c.maxRewardRecipients === null ? null : c.maxRewardRecipients - c.rewardSlotsClaimed,
@@ -43,6 +43,8 @@ function milestoneJson(milestones: ChallengeMilestoneInput[]): Prisma.InputJsonV
     thresholdValue: String(milestone.thresholdValue),
     title: milestone.title,
     description: milestone.description,
+    ...(milestone.rewardPoints !== undefined ? { rewardPoints: milestone.rewardPoints } : {}),
+    ...(milestone.rewardTurns !== undefined ? { rewardTurns: milestone.rewardTurns } : {}),
   }));
 }
 function sameMilestoneStructure(existing: ChallengeMilestoneInput[], next: ChallengeMilestoneInput[]) {
@@ -50,7 +52,7 @@ function sameMilestoneStructure(existing: ChallengeMilestoneInput[], next: Chall
 }
 function publicDto(c: Prisma.ChallengeGetPayload<{ select: typeof publicSelect }>, now = new Date()) {
   const effectiveStatus = ["ACTIVE", "PAUSED"].includes(c.status) && c.endsAt < now ? "ENDED" : c.status;
-  return { id: c.id, merchantId: c.merchantId, title: c.title, description: c.description, type: c.type, effectiveStatus, targetValue: c.targetValue.toFixed(0), rewardPoints: c.rewardPoints.toFixed(12), startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString(), isFeatured: c.isFeatured, milestones: milestoneDtos(c.milestones, c.type, c.targetValue), ...quota(c) };
+  return { id: c.id, merchantId: c.merchantId, title: c.title, description: c.description, type: c.type, effectiveStatus, targetValue: c.targetValue.toFixed(0), rewardMode: c.rewardMode, rewardPoints: c.rewardPoints.toFixed(12), rewardTurns: c.rewardTurns, gameCampaignId: c.gameCampaignId, requireConsecutive: c.requireConsecutive, startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString(), isFeatured: c.isFeatured, milestones: milestoneDtos(c.milestones, c.type, c.targetValue), ...quota(c) };
 }
 function dateInHcm(now: Date) { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now); }
 function dayRange(dateKey: string) { return { start: new Date(`${dateKey}T00:00:00+07:00`), end: new Date(`${dateKey}T00:00:00+07:00`).getTime() + 86400000 }; }
@@ -82,11 +84,13 @@ export const challengesService = {
   },
   toMerchantDto(c: ChallengeRow) {
     const now = new Date(); const effectiveStatus = ["ACTIVE", "PAUSED"].includes(c.status) && c.endsAt < now ? "ENDED" : c.status;
-    return { id: c.id, merchantId: c.merchantId, title: c.title, description: c.description, type: c.type, status: c.status, effectiveStatus, targetValue: c.targetValue.toFixed(0), rewardPoints: c.rewardPoints.toFixed(12), budgetTotal: c.budgetTotal.toFixed(12), budgetSpent: c.budgetSpent.toFixed(12), budgetRemaining: c.budgetTotal.minus(c.budgetSpent).toFixed(12), startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString(), isFeatured: c.isFeatured, milestones: milestoneDtos(c.milestones, c.type, c.targetValue), hasProgress: Boolean(c._count?.progresses), lockedFields: Boolean(c.activatedAt || c._count?.progresses), inProgressCount: c.inProgressCount ?? 0, completedCount: c.completedCount ?? 0, waitingBudgetCount: c.waitingBudgetCount ?? 0, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(), ...quota(c) };
+    return { id: c.id, merchantId: c.merchantId, title: c.title, description: c.description, type: c.type, status: c.status, effectiveStatus, targetValue: c.targetValue.toFixed(0), rewardMode: c.rewardMode, rewardPoints: c.rewardPoints.toFixed(12), rewardTurns: c.rewardTurns, gameCampaignId: c.gameCampaignId, requireConsecutive: c.requireConsecutive, budgetTotal: c.budgetTotal.toFixed(12), budgetSpent: c.budgetSpent.toFixed(12), budgetRemaining: c.budgetTotal.minus(c.budgetSpent).toFixed(12), startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString(), isFeatured: c.isFeatured, milestones: milestoneDtos(c.milestones, c.type, c.targetValue), hasProgress: Boolean(c._count?.progresses), lockedFields: Boolean(c.activatedAt || c._count?.progresses), inProgressCount: c.inProgressCount ?? 0, completedCount: c.completedCount ?? 0, waitingBudgetCount: c.waitingBudgetCount ?? 0, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(), ...quota(c) };
   },
   async create(ownerId: number, input: ChallengeInput) {
     const merchant = await merchantService.getOwnStore(ownerId);
-    if (!input.targetValue.greaterThan(0) || !input.rewardPoints.greaterThan(0) || input.budgetTotal.lessThan(0) || input.endsAt <= input.startsAt) {
+    const rewardMode = input.rewardMode ?? "POINTS";
+    const invalidPoints = rewardMode === "GAME_TURNS" ? input.rewardPoints.lessThan(0) : !input.rewardPoints.greaterThan(0);
+    if (!input.targetValue.greaterThan(0) || invalidPoints || input.budgetTotal.lessThan(0) || input.endsAt <= input.startsAt) {
       throw new HttpError(400, "INVALID_CHALLENGE_CONFIGURATION");
     }
     if (input.status === "ACTIVE") this.validateActivation(input);
@@ -105,8 +109,12 @@ export const challengesService = {
       return this.toMerchantDto(c);
     }, { isolationLevel: "Serializable" });
   },
-  validateActivation(c: { targetValue: Prisma.Decimal; rewardPoints: Prisma.Decimal; budgetTotal: Prisma.Decimal; startsAt: Date; endsAt: Date }) {
-    if (!c.targetValue.greaterThan(0) || !c.rewardPoints.greaterThan(0) || !c.budgetTotal.greaterThanOrEqualTo(c.rewardPoints) || c.endsAt <= c.startsAt) throw new HttpError(400, "INVALID_CHALLENGE_CONFIGURATION");
+  validateActivation(c: { targetValue: Prisma.Decimal; rewardMode?: ChallengeRewardMode; rewardPoints: Prisma.Decimal; rewardTurns?: number; budgetTotal: Prisma.Decimal; startsAt: Date; endsAt: Date }) {
+    const mode = c.rewardMode ?? "POINTS";
+    const pointsOk = mode === "GAME_TURNS"
+      ? c.rewardPoints.greaterThanOrEqualTo(0) && c.budgetTotal.greaterThanOrEqualTo(0)
+      : c.rewardPoints.greaterThan(0) && c.budgetTotal.greaterThanOrEqualTo(c.rewardPoints);
+    if (!c.targetValue.greaterThan(0) || !pointsOk || c.endsAt <= c.startsAt) throw new HttpError(400, "INVALID_CHALLENGE_CONFIGURATION");
   },
   async update(ownerId: number, id: number, patch: ChallengePatch) {
     const merchant = await merchantService.getOwnStore(ownerId);
@@ -304,11 +312,12 @@ export const challengesService = {
       for (const { id } of active) {
         const challenge = await lockChallenge(tx, id);
         if (challenge.status !== "ACTIVE" || now < challenge.startsAt || now > challenge.endsAt) continue;
-        const { progress, awarded } = await recordChallengeProgress(tx, challenge, activity, new Prisma.Decimal(1));
+        const { progress, awarded } = await recordChallengeProgress(tx, challenge, activity, new Prisma.Decimal(1), { activityDate: dateKey });
         updatedChallenges.push({
           challengeId: id, title: challenge.title, currentValue: progress.currentValue.toFixed(0),
           targetValue: challenge.targetValue.toFixed(0), rewardState: progress.rewardState,
           pointsAwardedExact: awarded ? challenge.rewardPoints.toFixed(12) : null,
+          turnsAwarded: awarded ? challenge.rewardTurns : 0,
         });
       }
       return { checkedIn: true, alreadyCheckedInToday: false, dateKey, updatedChallenges };

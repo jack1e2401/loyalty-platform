@@ -99,6 +99,8 @@ enum PointTransactionSource {
   SYSTEM
   CHALLENGE_REWARD
   CHALLENGE_REFUND
+  GAME_PRIZE_REWARD
+  GAME_TURN_EXCHANGE
 }
 
 enum IdempotencyScope {
@@ -243,6 +245,7 @@ model Merchant {
   storefrontConfig   Json?
   events             MerchantEvent[]
   challenges         Challenge[]
+  gameCampaigns      GameCampaign[]
   refundRequests     RefundRequest[]
 }
 
@@ -434,6 +437,8 @@ model MerchantMembership {
   rewards               MemberReward[]
   activities            EngagementActivity[]
   challengeProgress     ChallengeProgress[]
+  gameTurnWallets       GameTurnWallet[]
+  gamePlayLogs          GamePlayLog[]
 
   @@unique([memberId, merchantId])
   @@index([merchantId])
@@ -549,9 +554,10 @@ model PointTransaction {
   createdAt         DateTime               @default(now())
   wallet            LoyaltyWallet          @relation(fields: [walletId], references: [id])
   order             Order?                 @relation(fields: [orderId], references: [id])
-  challengeGrant    ChallengeRewardGrant?  @relation("ChallengeGrantEarn")
-  challengeReversal ChallengeRewardGrant?  @relation("ChallengeGrantReversal")
-  memberReward      MemberReward?          @relation(fields: [memberRewardId], references: [id])
+  challengeGrant             ChallengeRewardGrant? @relation("ChallengeGrantEarn")
+  challengeReversal          ChallengeRewardGrant? @relation("ChallengeGrantReversal")
+  gameTurnExchangeTransactions GameTurnTransaction[] @relation("GameTurnPointExchange")
+  memberReward               MemberReward?         @relation(fields: [memberRewardId], references: [id])
 
   @@index([walletId, createdAt])
   @@index([orderId])
@@ -574,6 +580,7 @@ model LoyaltyReward {
   merchant           Merchant            @relation(fields: [merchantId], references: [id])
   rewardProduct      Product?            @relation(fields: [rewardProductId], references: [id], onDelete: Restrict)
   memberRewards      MemberReward[]
+  gamePrizes         GamePrize[]
   inventoryBalance   InventoryBalance?
   inventoryMovements InventoryMovement[] @relation("RewardInventoryMovements")
 
@@ -610,8 +617,10 @@ model MemberReward {
   fulfilledBy               User?                   @relation("RewardFulfiller", fields: [fulfilledById], references: [id])
   fulfilledAtBranch         Branch?                 @relation("RewardFulfilledBranch", fields: [fulfilledAtBranchId], references: [id], onDelete: SetNull)
   cancelledBy               User?                   @relation("RewardCanceller", fields: [cancelledById], references: [id])
-  rewardProduct             Product?                @relation("RewardProductSnapshot", fields: [rewardProductIdSnapshot], references: [id], onDelete: Restrict)
-  inventoryMovements        InventoryMovement[]
+  rewardProduct              Product?              @relation("RewardProductSnapshot", fields: [rewardProductIdSnapshot], references: [id], onDelete: Restrict)
+  inventoryMovements         InventoryMovement[]
+  gamePlayLog                GamePlayLog?
+  gameTurnRefundTransactions GameTurnTransaction[] @relation("GameTurnRewardRefund")
 
   @@index([membershipId, status])
   @@index([rewardId])
@@ -742,30 +751,36 @@ enum RefundRequestStatus {
 }
 
 model Challenge {
-  id                  Int                    @id @default(autoincrement())
+  id                  Int                 @id @default(autoincrement())
   merchantId          Int
-  title               String                 @db.VarChar(191)
-  description         String                 @db.Text
+  title               String              @db.VarChar(191)
+  description         String              @db.Text
   type                ChallengeType
-  status              ChallengeStatus        @default(DRAFT)
-  targetValue         Decimal                @db.Decimal(15, 0)
-  rewardPoints        Decimal                @db.Decimal(38, 12)
-  budgetTotal         Decimal                @db.Decimal(38, 12)
-  budgetSpent         Decimal                @default(0) @db.Decimal(38, 12)
+  status              ChallengeStatus     @default(DRAFT)
+  targetValue         Decimal             @db.Decimal(15, 0)
+  rewardMode          ChallengeRewardMode @default(POINTS)
+  rewardPoints        Decimal             @db.Decimal(38, 12)
+  rewardTurns         Int                 @default(0)
+  gameCampaignId      Int?
+  requireConsecutive  Boolean             @default(false)
+  budgetTotal         Decimal             @db.Decimal(38, 12)
+  budgetSpent         Decimal             @default(0) @db.Decimal(38, 12)
   maxRewardRecipients Int?
-  rewardSlotsClaimed  Int                    @default(0)
+  rewardSlotsClaimed  Int                 @default(0)
   startsAt            DateTime
   endsAt              DateTime
-  isFeatured          Boolean                @default(false)
+  isFeatured          Boolean             @default(false)
   milestones          Json?
   activatedAt         DateTime?
-  createdAt           DateTime               @default(now())
-  updatedAt           DateTime               @updatedAt
-  merchant            Merchant               @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  merchant            Merchant            @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  gameCampaign        GameCampaign?       @relation(fields: [gameCampaignId], references: [id], onDelete: SetNull)
   progresses          ChallengeProgress[]
 
   @@index([merchantId, status, startsAt])
   @@index([merchantId, type])
+  @@index([gameCampaignId])
 }
 
 model EngagementActivity {
@@ -790,6 +805,7 @@ model ChallengeProgress {
   challengeId       Int
   membershipId      Int
   currentValue      Decimal                  @default(0) @db.Decimal(15, 0)
+  lastActivityDate  String?                  @db.VarChar(10)
   rewardState       ChallengeRewardState     @default(IN_PROGRESS)
   rewardCycle       Int                      @default(1)
   rewardSlotClaimed Boolean                  @default(false)
@@ -821,18 +837,22 @@ model ChallengeProgressEntry {
 model ChallengeRewardGrant {
   id                    Int                        @id @default(autoincrement())
   progressId            Int
+  milestoneKey          String                     @default("FINAL") @db.VarChar(64)
   cycle                 Int
   status                ChallengeRewardGrantStatus @default(GRANTED)
   pointsGranted         Decimal                    @db.Decimal(38, 12)
-  earnTransactionId     Int                        @unique
+  turnsGranted          Int                        @default(0)
+  turnsReversed         Int                        @default(0)
+  earnTransactionId     Int?                       @unique
   reversalTransactionId Int?                       @unique
   grantedAt             DateTime                   @default(now())
   reversedAt            DateTime?
   progress              ChallengeProgress          @relation(fields: [progressId], references: [id], onDelete: Restrict)
-  earnTransaction       PointTransaction           @relation("ChallengeGrantEarn", fields: [earnTransactionId], references: [id], onDelete: Restrict)
+  earnTransaction       PointTransaction?          @relation("ChallengeGrantEarn", fields: [earnTransactionId], references: [id], onDelete: Restrict)
   reversalTransaction   PointTransaction?          @relation("ChallengeGrantReversal", fields: [reversalTransactionId], references: [id], onDelete: Restrict)
+  turnTransactions      GameTurnTransaction[]
 
-  @@unique([progressId, cycle])
+  @@unique([progressId, milestoneKey, cycle])
 }
 
 model RefundRequest {
@@ -855,4 +875,179 @@ model RefundRequest {
 
   @@index([merchantId, status, requestedAt])
   @@index([status, requestedAt])
+}
+
+enum ChallengeRewardMode {
+  POINTS
+  GAME_TURNS
+  BOTH
+}
+
+enum GameType {
+  LUCKY_WHEEL
+  SCRATCH_CARD
+  GIFT_BOX
+}
+
+enum GameCampaignStatus {
+  DRAFT
+  TESTING
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum GameProbabilityMode {
+  BY_REMAINING_STOCK
+  BY_WEIGHT
+}
+
+enum GameFloatingPosition {
+  LEFT
+  RIGHT
+}
+
+enum GamePrizeType {
+  POINTS
+  VOUCHER
+  REWARD
+  NO_PRIZE
+}
+
+enum GameTurnTransactionType {
+  INITIAL_FREE
+  DAILY_FREE
+  CHALLENGE_GRANT
+  CHALLENGE_REVOKE
+  POINTS_EXCHANGE
+  PLAY_SPEND
+  REWARD_CANCEL_REFUND
+}
+
+model GameCampaign {
+  id                     Int                  @id @default(autoincrement())
+  merchantId             Int
+  title                  String               @db.VarChar(191)
+  description            String?              @db.Text
+  rulesHtml              String?              @db.Text
+  gameType               GameType             @default(LUCKY_WHEEL)
+  status                 GameCampaignStatus   @default(DRAFT)
+  probabilityMode        GameProbabilityMode  @default(BY_WEIGHT)
+  startsAt               DateTime
+  endsAt                 DateTime
+  isFeatured             Boolean              @default(false)
+  initialFreeTurns       Int                  @default(0)
+  dailyFreeTurns         Int                  @default(0)
+  maxPlaysPerDay         Int?
+  turnPointCost          Int?
+  maxPointExchangePerDay Int?
+  pityThreshold          Int?
+  floatingButtonEnabled  Boolean              @default(false)
+  floatingButtonPosition GameFloatingPosition @default(RIGHT)
+  floatingButtonLabel    String?              @db.VarChar(80)
+  themeConfig            Json?
+  activatedAt            DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  merchant               Merchant             @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  prizes                 GamePrize[]
+  turnWallets            GameTurnWallet[]
+  playLogs               GamePlayLog[]
+  challenges             Challenge[]
+
+  @@index([merchantId, status, startsAt, endsAt])
+  @@index([merchantId, isFeatured])
+}
+
+model GamePrize {
+  id              Int           @id @default(autoincrement())
+  campaignId      Int
+  sortOrder       Int           @default(0)
+  label           String        @db.VarChar(120)
+  colorHex        String        @default("#E11D48") @db.VarChar(16)
+  imageUrl        String?       @db.VarChar(500)
+  prizeType       GamePrizeType
+  pointsAmount    Decimal?      @db.Decimal(38, 12)
+  loyaltyRewardId Int?
+  weight          Int           @default(0)
+  virtualStock    Int?
+  maxAwards       Int?
+  awardedCount    Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  campaign        GameCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  loyaltyReward   LoyaltyReward? @relation(fields: [loyaltyRewardId], references: [id], onDelete: Restrict)
+  playLogs        GamePlayLog[]
+
+  @@index([campaignId, sortOrder])
+  @@index([loyaltyRewardId])
+}
+
+model GameTurnWallet {
+  id                Int                   @id @default(autoincrement())
+  membershipId      Int
+  campaignId        Int
+  availableTurns    Int                   @default(0)
+  consecutiveMisses Int                   @default(0)
+  lifetimeGranted   Int                   @default(0)
+  lifetimeUsed      Int                   @default(0)
+  lifetimeRevoked   Int                   @default(0)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  membership        MerchantMembership    @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  campaign          GameCampaign          @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  transactions      GameTurnTransaction[]
+
+  @@unique([membershipId, campaignId])
+  @@index([campaignId])
+}
+
+model GameTurnTransaction {
+  id                 Int                     @id @default(autoincrement())
+  walletId           Int
+  type               GameTurnTransactionType
+  delta              Int
+  balanceAfter       Int
+  reason             String                  @db.VarChar(255)
+  eventKey           String                  @unique @db.VarChar(191)
+  challengeGrantId   Int?
+  pointTransactionId Int?
+  playLogId          Int?
+  memberRewardId     Int?
+  createdAt          DateTime                @default(now())
+  wallet             GameTurnWallet          @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  challengeGrant     ChallengeRewardGrant?   @relation(fields: [challengeGrantId], references: [id], onDelete: SetNull)
+  pointTransaction   PointTransaction?       @relation("GameTurnPointExchange", fields: [pointTransactionId], references: [id], onDelete: SetNull)
+  playLog            GamePlayLog?            @relation(fields: [playLogId], references: [id], onDelete: SetNull)
+  memberReward       MemberReward?           @relation("GameTurnRewardRefund", fields: [memberRewardId], references: [id], onDelete: SetNull)
+
+  @@index([walletId, createdAt])
+  @@index([challengeGrantId])
+  @@index([pointTransactionId])
+  @@index([playLogId])
+  @@index([memberRewardId])
+}
+
+model GamePlayLog {
+  id                 Int                   @id @default(autoincrement())
+  campaignId         Int
+  membershipId       Int
+  prizeId            Int
+  idempotencyKey     String                @db.VarChar(128)
+  prizeTypeSnapshot  GamePrizeType
+  prizeLabelSnapshot String                @db.VarChar(120)
+  pointsAwarded      Decimal?              @db.Decimal(38, 12)
+  memberRewardId     Int?                  @unique
+  wasPityTriggered   Boolean               @default(false)
+  createdAt          DateTime              @default(now())
+  campaign           GameCampaign          @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  membership         MerchantMembership    @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  prize              GamePrize             @relation(fields: [prizeId], references: [id], onDelete: Restrict)
+  memberReward       MemberReward?         @relation(fields: [memberRewardId], references: [id], onDelete: SetNull)
+  turnTransactions   GameTurnTransaction[]
+
+  @@unique([membershipId, campaignId, idempotencyKey])
+  @@index([campaignId, createdAt])
+  @@index([membershipId, campaignId, createdAt])
+  @@index([prizeId])
 }

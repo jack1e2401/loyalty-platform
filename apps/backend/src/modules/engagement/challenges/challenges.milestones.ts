@@ -4,6 +4,8 @@ export interface ChallengeMilestoneInput {
   thresholdValue: string;
   title: string;
   description: string;
+  rewardPoints?: string;
+  rewardTurns?: number;
 }
 
 const COUNT_MILESTONE_LIMIT = 5n;

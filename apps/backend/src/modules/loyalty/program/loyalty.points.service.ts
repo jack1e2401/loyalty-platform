@@ -1,4 +1,5 @@
 import { Prisma, type PointTransactionSource } from "../../../generated/prisma/client.js";
+import { HttpError } from "../../../lib/http-error.js";
 import { points, selectQualifiedTier } from "./loyalty.calculation.js";
 import { isQualificationContributionInCurrentCycle } from "./loyalty.cycle.js";
 
@@ -160,4 +161,68 @@ export async function reverseRewardPoints(
   });
 
   return { reversed: true as const, transaction };
+}
+
+export interface DebitPointsForExchangeInput {
+  membershipId: number;
+  amount: Prisma.Decimal;
+  source: PointTransactionSource;
+  reason: string;
+  eventRef: string;
+  actorId?: number | null;
+}
+
+/**
+ * Atomically debits spendable points from a member's LoyaltyWallet for game-turn exchanges.
+ * Does not affect qualificationProgress or tier status.
+ */
+export async function debitPointsForExchange(
+  tx: Prisma.TransactionClient,
+  input: DebitPointsForExchangeInput,
+) {
+  if (input.amount.lte(0)) {
+    throw new HttpError(400, "INVALID_POINTS_AMOUNT");
+  }
+
+  const wallet = await tx.loyaltyWallet.upsert({
+    where: { membershipId: input.membershipId },
+    create: { membershipId: input.membershipId },
+    update: {},
+  });
+
+  const debited = await tx.loyaltyWallet.updateMany({
+    where: {
+      id: wallet.id,
+      exactBalance: { gte: input.amount },
+    },
+    data: {
+      exactBalance: { decrement: input.amount },
+    },
+  });
+
+  if (debited.count !== 1) {
+    throw new HttpError(409, "INSUFFICIENT_POINTS");
+  }
+
+  const updatedWallet = await tx.loyaltyWallet.findUniqueOrThrow({
+    where: { id: wallet.id },
+  });
+
+  const transaction = await tx.pointTransaction.create({
+    data: {
+      walletId: wallet.id,
+      type: "REDEEM_REWARD",
+      source: input.source,
+      delta: input.amount.negated(),
+      balanceAfter: updatedWallet.exactBalance,
+      reason: input.reason,
+      eventRef: input.eventRef,
+      ...(input.actorId !== undefined ? { actorId: input.actorId } : {}),
+    },
+  });
+
+  return {
+    transaction,
+    walletBalanceAfter: updatedWallet.exactBalance,
+  };
 }
