@@ -1,7 +1,5 @@
 import { Link } from "react-router-dom";
 import { Calendar, MapPin } from "@phosphor-icons/react";
-import { Pagination } from "swiper/modules";
-import { Swiper, SwiperSlide } from "swiper/react";
 import type { ProductDto } from "../../api/commerce-types";
 import { resolveStorefrontAssetUrl } from "../../api/storefront-client";
 import type {
@@ -143,32 +141,18 @@ export function StorefrontSectionRenderer({
               description="Cửa hàng sẽ cập nhật sản phẩm mới sớm."
             />
           ) : (
-            <Swiper
-              modules={[Pagination]}
-              grabCursor={products.length > 1}
-              spaceBetween={12}
-              slidesPerView={products.length === 1 ? 1 : 1.45}
-              watchOverflow={true}
-              breakpoints={{
-                640: { slidesPerView: 2.2, spaceBetween: 16 },
-                768: { slidesPerView: 3, spaceBetween: 16 },
-                1024: { slidesPerView: 4, spaceBetween: 16 },
-              }}
-              pagination={products.length > 1 ? { clickable: true } : false}
-              className={`incomsg-swiper ${products.length > 1 ? "pb-8" : ""}`}
-            >
-              {products.slice(0, 8).map((product) => (
-                <SwiperSlide key={product.id} className="!h-auto">
-                  <StorefrontProductCard
-                    slug={merchant.slug}
-                    product={product}
-                    accent={accent}
-                    canAdd={canAdd(product.id, product.inventory.availableQuantity)}
-                    onAdd={onBuy}
-                  />
-                </SwiperSlide>
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+              {products.slice(0, 6).map((product) => (
+                <StorefrontProductCard
+                  key={product.id}
+                  slug={merchant.slug}
+                  product={product}
+                  accent={accent}
+                  canAdd={canAdd(product.id, product.inventory.availableQuantity)}
+                  onAdd={onBuy}
+                />
               ))}
-            </Swiper>
+            </div>
           )}
         </section>
       );
@@ -251,6 +235,7 @@ export function StorefrontSectionRenderer({
       );
 
     case "upcoming_events": {
+      const previewEvents = events.slice(0, 2);
       return (
         <section aria-labelledby="section-events" className="space-y-3">
           <div className="flex items-end justify-between gap-2">
@@ -268,54 +253,41 @@ export function StorefrontSectionRenderer({
               Xem tất cả →
             </Link>
           </div>
-          {!events.length ? (
+          {!previewEvents.length ? (
             <Card className="p-4 text-xs muted">Hiện chưa có sự kiện sắp diễn ra.</Card>
           ) : (
-            <Swiper
-              modules={[Pagination]}
-              grabCursor={events.length > 1}
-              spaceBetween={12}
-              slidesPerView={events.length === 1 ? 1 : 1.08}
-              watchOverflow={true}
-              breakpoints={{
-                640: { slidesPerView: events.length === 1 ? 1 : 2, spaceBetween: 16 },
-              }}
-              pagination={events.length > 1 ? { clickable: true } : false}
-              className={`incomsg-swiper ${events.length > 1 ? "pb-8" : ""}`}
-            >
-              {events.map((event) => {
+            <div className="grid gap-3 sm:grid-cols-2">
+              {previewEvents.map((event) => {
                 const eventBanner = resolveStorefrontAssetUrl(event.bannerUrl);
                 const eventHref = `${storeBase}/events/${event.slug}`;
                 return (
-                  <SwiperSlide key={event.id} className="!h-auto">
-                    <Card className="h-full overflow-hidden">
-                      {eventBanner && (
-                        <Link to={eventHref} className="block aspect-[16/9] bg-[#edf2e9]">
-                          <img src={eventBanner} alt={event.title} className="h-full w-full object-cover" />
+                  <Card key={event.id} className="overflow-hidden">
+                    {eventBanner && (
+                      <Link to={eventHref} className="block aspect-[16/9] bg-[#edf2e9]">
+                        <img src={eventBanner} alt={event.title} className="h-full w-full object-cover" />
+                      </Link>
+                    )}
+                    <div className="p-3.5 sm:p-4">
+                      <h3 className="line-clamp-2 text-sm font-extrabold text-[#24452f] sm:text-base">
+                        <Link to={eventHref} className="hover:underline">
+                          {event.title}
                         </Link>
-                      )}
-                      <div className="p-3.5 sm:p-4">
-                        <h3 className="line-clamp-2 text-sm font-extrabold text-[#24452f] sm:text-base">
-                          <Link to={eventHref} className="hover:underline">
-                            {event.title}
-                          </Link>
-                        </h3>
-                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#53685a]">
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar aria-hidden="true" size={13} />
-                            {new Date(event.startAt).toLocaleDateString("vi-VN")}
-                          </span>
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <MapPin aria-hidden="true" size={13} />
-                            {event.locationName}
-                          </span>
-                        </div>
+                      </h3>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#53685a]">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar aria-hidden="true" size={13} />
+                          {new Date(event.startAt).toLocaleDateString("vi-VN")}
+                        </span>
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <MapPin aria-hidden="true" size={13} />
+                          {event.locationName}
+                        </span>
                       </div>
-                    </Card>
-                  </SwiperSlide>
+                    </div>
+                  </Card>
                 );
               })}
-            </Swiper>
+            </div>
           )}
         </section>
       );

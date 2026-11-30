@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "swiper/css";
-@import "swiper/css/pagination";
 @import "@fontsource/plus-jakarta-sans/400.css";
 @import "@fontsource/plus-jakarta-sans/500.css";
 @import "@fontsource/plus-jakarta-sans/600.css";
@@ -208,27 +206,5 @@ a {
 .merchant-cms .ant-table-placeholder .ant-empty-description {
   color: var(--color-muted);
   font-size: 13px;
-}
-
-.incomsg-swiper .swiper-slide {
-  height: auto;
-}
-
-.incomsg-swiper .swiper-pagination {
-  bottom: 0 !important;
-}
-
-.incomsg-swiper .swiper-pagination-bullet {
-  width: 6px;
-  height: 6px;
-  background: #cdd9cb;
-  opacity: 1;
-  transition: width 180ms ease, background-color 180ms ease;
-}
-
-.incomsg-swiper .swiper-pagination-bullet-active {
-  width: 20px;
-  border-radius: 9999px;
-  background: var(--color-brand);
 }
 

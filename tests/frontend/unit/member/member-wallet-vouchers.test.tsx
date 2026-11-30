@@ -442,11 +442,14 @@ describe("Member wallet & vouchers experience", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument();
     expect(screen.getByText(/Đã trao tại quầy/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xem thẻ 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xem thẻ 2" })).toBeInTheDocument();
 
     const swipeRegion = screen.getByRole("region", { name: "Lịch sử đổi quà của bạn" });
-    expect(swipeRegion.querySelector(".swiper")).toBeInTheDocument();
-    expect(swipeRegion.querySelectorAll(".swiper-slide")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Xem thẻ 1" })).toBeInTheDocument();
+    fireEvent.mouseDown(swipeRegion, { button: 0, clientX: 200 });
+    fireEvent.mouseMove(window, { clientX: 80 });
+    expect(swipeRegion.scrollLeft).toBe(120);
+    fireEvent.mouseUp(window);
 
     fireEvent.click(screen.getByRole("tab", { name: "Đã nhận (1)" }));
     expect(screen.queryByRole("heading", { name: "Ly giữ nhiệt" })).not.toBeInTheDocument();
