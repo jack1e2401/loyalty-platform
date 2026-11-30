@@ -217,28 +217,54 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
                   </div>
 
                   {revealedResult ? (
-                    <Alert
-                      type={revealedResult.prizeType === "NO_PRIZE" ? "info" : "success"}
-                      showIcon
-                      icon={<Gift size={18} />}
-                      message={
-                        <Space>
-                          <span>
-                            {revealedResult.prizeType === "NO_PRIZE"
-                              ? `Kết quả: ${revealedResult.prizeLabel}`
-                              : `Chúc mừng! Bạn đã trúng: ${revealedResult.prizeLabel}`}
-                          </span>
-                          {revealedResult.wasPityTriggered ? <Tag color="purple">Bảo hiểm Pity</Tag> : null}
-                        </Space>
+                    <Card
+                      size="small"
+                      className={
+                        revealedResult.prizeType === "NO_PRIZE"
+                          ? "border-stone-200 bg-stone-50"
+                          : "border-amber-300 bg-gradient-to-r from-amber-50 via-rose-50 to-amber-50 shadow-sm"
                       }
-                      description={
-                        revealedResult.memberRewardId ? (
-                          <Link to={`/s/${slug}/rewards`} onClick={onClose} className="font-semibold underline">
-                            Mở kho quà của bạn để sử dụng ngay
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              revealedResult.prizeType === "POINTS"
+                                ? "/images/gamification/golden-coin-star.jpg"
+                                : revealedResult.prizeType === "NO_PRIZE"
+                                  ? "/images/gamification/lucky-wheel-badge.jpg"
+                                  : "/images/gamification/mystery-gift-box.jpg"
+                            }
+                            alt=""
+                            className="h-12 w-12 rounded-xl border border-amber-200 object-cover shadow-sm"
+                          />
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 font-bold text-stone-900">
+                              <span>
+                                {revealedResult.prizeType === "NO_PRIZE"
+                                  ? `Kết quả: ${revealedResult.prizeLabel}`
+                                  : `Chúc mừng! Bạn trúng ${revealedResult.prizeLabel}`}
+                              </span>
+                              {revealedResult.wasPityTriggered ? <Tag color="purple">Bảo hiểm Pity</Tag> : null}
+                            </div>
+                            <div className="text-xs text-stone-600">
+                              {revealedResult.prizeType === "POINTS"
+                                ? "Điểm thưởng đã được cộng trực tiếp vào ví của bạn."
+                                : revealedResult.memberRewardId
+                                  ? "Phần thưởng đã được lưu vào Kho quà."
+                                  : "Chúc bạn may mắn ở lượt quay tiếp theo!"}
+                            </div>
+                          </div>
+                        </div>
+                        {revealedResult.memberRewardId ? (
+                          <Link to={`/s/${slug}/rewards`} onClick={onClose}>
+                            <Button type="primary" size="small" icon={<Gift size={14} />}>
+                              Mở kho quà
+                            </Button>
                           </Link>
-                        ) : null
-                      }
-                    />
+                        ) : null}
+                      </div>
+                    </Card>
                   ) : null}
                 </div>
               ),

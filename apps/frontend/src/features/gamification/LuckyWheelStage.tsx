@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
+import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import type { GamePrizeType } from "../../api/gamification-types";
+import { launchCanvasConfetti, playWheelTickSound, playWheelWinSound } from "./wheel-effects";
 
 export interface StagePrizeItem {
   id: number;
@@ -23,10 +25,7 @@ interface LuckyWheelStageProps {
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
 
 function slicePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
@@ -43,6 +42,8 @@ function defaultPrizeThumb(prize: StagePrizeItem): string | null {
   return null;
 }
 
+const LED_COUNT = 24;
+
 export function LuckyWheelStage({
   prizes,
   winningPrizeId,
@@ -54,7 +55,18 @@ export function LuckyWheelStage({
   onAnimationEnd,
 }: LuckyWheelStageProps) {
   const [rotation, setRotation] = useState(0);
-  const prevSpinRef = useRef(false);
+  const [flapperAngle, setFlapperAngle] = useState(0);
+  const [ledTick, setLedTick] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [landedId, setLandedId] = useState<number | null>(null);
+
+  const rotationRef = useRef(0);
+  const confettiRef = useRef<HTMLCanvasElement | null>(null);
+  const onAnimEndRef = useRef(onAnimationEnd);
+  onAnimEndRef.current = onAnimationEnd;
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+
   const prefersReduced =
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
@@ -74,67 +86,163 @@ export function LuckyWheelStage({
   const sliceAngle = 360 / safePrizes.length;
 
   useEffect(() => {
-    if (spinning && winningPrizeId !== null && !prevSpinRef.current) {
-      prevSpinRef.current = true;
-      const idx = safePrizes.findIndex((p) => p.id === winningPrizeId);
-      const targetIdx = idx >= 0 ? idx : 0;
-      const centerAngle = targetIdx * sliceAngle + sliceAngle / 2;
-      const desiredOffset = (360 - centerAngle) % 360;
-      setRotation((prev) => {
-        const currentMod = ((prev % 360) + 360) % 360;
-        const delta = (desiredOffset - currentMod + 360) % 360;
-        const extraSpins = prefersReduced ? 360 : 360 * 5;
-        return prev + extraSpins + delta;
-      });
-    } else if (!spinning) {
-      prevSpinRef.current = false;
-    }
-  }, [spinning, winningPrizeId, safePrizes, sliceAngle, prefersReduced]);
+    const interval = window.setInterval(() => {
+      setLedTick((t) => (t + 1) % LED_COUNT);
+    }, spinning ? 95 : 420);
+    return () => window.clearInterval(interval);
+  }, [spinning]);
 
   useEffect(() => {
     if (!spinning || winningPrizeId === null) return;
-    const durationMs = prefersReduced ? 350 : 4200;
-    const timer = window.setTimeout(() => {
-      onAnimationEnd?.();
-    }, durationMs);
-    return () => window.clearTimeout(timer);
-  }, [spinning, winningPrizeId, prefersReduced, onAnimationEnd]);
+
+    setLandedId(null);
+    const idx = safePrizes.findIndex((p) => p.id === winningPrizeId);
+    const targetIdx = idx >= 0 ? idx : 0;
+    const winningPrize = safePrizes[targetIdx];
+    const jitter = (Math.random() - 0.5) * sliceAngle * 0.45;
+    const centerAngle = targetIdx * sliceAngle + sliceAngle / 2 + jitter;
+    const desiredOffset = (360 - centerAngle + 360) % 360;
+
+    const startDeg = rotationRef.current;
+    const currentMod = ((startDeg % 360) + 360) % 360;
+    const delta = (desiredOffset - currentMod + 360) % 360;
+    const totalSpin = (prefersReduced ? 360 : 360 * 6) + delta;
+
+    const anticipationMs = prefersReduced ? 0 : 180;
+    const spinMs = prefersReduced ? 320 : 4500;
+    const backPull = prefersReduced ? 0 : 7;
+
+    let rafId = 0;
+    let lastPegIndex = Math.floor(startDeg / sliceAngle);
+    let flapperResetTimer = 0;
+    let stopConfetti: (() => void) | null = null;
+    const startTime = performance.now();
+
+    const frame = (now: number) => {
+      const elapsed = now - startTime;
+      let currentDeg = startDeg;
+
+      if (elapsed < anticipationMs) {
+        const t = elapsed / anticipationMs;
+        currentDeg = startDeg - backPull * Math.sin(t * Math.PI * 0.5);
+      } else {
+        const spinElapsed = Math.min(spinMs, elapsed - anticipationMs);
+        const t = spinElapsed / spinMs;
+        const eased = 1 - Math.pow(1 - t, 4.2);
+        currentDeg = startDeg - backPull + (totalSpin + backPull) * eased;
+      }
+
+      rotationRef.current = currentDeg;
+      setRotation(currentDeg);
+
+      const pegIndex = Math.floor(currentDeg / sliceAngle);
+      if (pegIndex !== lastPegIndex && elapsed >= anticipationMs) {
+        lastPegIndex = pegIndex;
+        if (!prefersReduced) {
+          setFlapperAngle(-28);
+          window.clearTimeout(flapperResetTimer);
+          flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), 65);
+        }
+        playWheelTickSound(mutedRef.current);
+      }
+
+      if (elapsed < anticipationMs + spinMs) {
+        rafId = window.requestAnimationFrame(frame);
+      } else {
+        setFlapperAngle(0);
+        setLandedId(winningPrize.id);
+        const isWin = winningPrize.prizeType !== "NO_PRIZE";
+        playWheelWinSound(mutedRef.current, isWin);
+        if (isWin && confettiRef.current) {
+          stopConfetti = launchCanvasConfetti(confettiRef.current, prefersReduced);
+        }
+        onAnimEndRef.current?.();
+      }
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(flapperResetTimer);
+      stopConfetti?.();
+    };
+  }, [spinning, winningPrizeId, safePrizes, sliceAngle, prefersReduced]);
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="relative flex items-center justify-center" style={{ width: 320, height: 320 }}>
-        {/* Pointer at 12 o'clock */}
+    <div className="relative flex w-full flex-col items-center gap-4">
+      <button
+        type="button"
+        onClick={() => setMuted((m) => !m)}
+        className="absolute right-1 top-0 z-30 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white/90 text-stone-600 shadow-sm transition hover:bg-stone-100"
+        title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
+        aria-label={muted ? "Bật âm thanh" : "Tắt âm thanh"}
+      >
+        {muted ? <SpeakerSlash size={16} /> : <SpeakerHigh size={16} />}
+      </button>
+
+      <div className="relative flex items-center justify-center" style={{ width: 344, height: 344 }}>
+        {/* Confetti overlay canvas */}
+        <canvas
+          ref={confettiRef}
+          width={380}
+          height={380}
+          className="pointer-events-none absolute -inset-4 z-30 h-[376px] w-[376px]"
+        />
+
+        {/* Animated Flapper / Pointer at 12 o'clock */}
         <div
-          className="absolute -top-2 left-1/2 z-20 -translate-x-1/2 drop-shadow-md"
+          className="pointer-events-none absolute -top-3 left-1/2 z-20 origin-[50%_10px] -translate-x-1/2 drop-shadow-lg"
+          style={{
+            transform: `rotate(${flapperAngle}deg)`,
+            transition: flapperAngle === 0 ? "transform 130ms cubic-bezier(0.2, 1.4, 0.4, 1)" : "transform 35ms ease-out",
+          }}
           aria-hidden="true"
         >
-          <svg width="34" height="38" viewBox="0 0 34 38">
+          <svg width="38" height="44" viewBox="0 0 38 44">
             <path
-              d="M17 36L3 8C1.5 4.5 4 1 8 1H26C30 1 32.5 4.5 31 8L17 36Z"
+              d="M19 42L4 10C2 5.5 5 1 10 1H28C33 1 36 5.5 34 10L19 42Z"
               fill={primaryColor}
               stroke="#FFFBEB"
-              strokeWidth="3"
+              strokeWidth="3.5"
             />
-            <circle cx="17" cy="11" r="4.5" fill="#FEF3C7" />
+            <circle cx="19" cy="12" r="5" fill="#FEF3C7" />
           </svg>
         </div>
 
-        {/* Outer decorative bezel */}
+        {/* Outer glowing rim with 24 chasing LED bulbs */}
         <div
-          className="relative h-full w-full rounded-full p-2.5 shadow-xl"
+          className="relative h-full w-full rounded-full p-4 shadow-2xl"
           style={{
-            background: `linear-gradient(135deg, ${primaryColor}, #F59E0B)`,
-            boxShadow: "0 16px 36px -10px rgba(225, 29, 72, 0.35)",
+            background: `radial-gradient(circle at 30% 25%, #FBBF24, ${primaryColor} 78%)`,
+            boxShadow: spinning
+              ? `0 0 36px 4px ${primaryColor}66, 0 18px 40px -10px rgba(0,0,0,0.35)`
+              : "0 18px 36px -12px rgba(225, 29, 72, 0.38)",
           }}
         >
+          {Array.from({ length: LED_COUNT }, (_, i) => {
+            const angle = (i * 360) / LED_COUNT;
+            const pos = polarToCartesian(172, 172, 163, angle);
+            const lit = spinning ? (i + ledTick) % 3 === 0 : (i + ledTick) % 2 === 0;
+            return (
+              <span
+                key={i}
+                className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150"
+                style={{
+                  left: pos.x,
+                  top: pos.y,
+                  backgroundColor: lit ? "#FEF08A" : "#991B1B",
+                  boxShadow: lit ? "0 0 8px 2px #FDE047" : "none",
+                  opacity: lit ? 1 : 0.45,
+                }}
+              />
+            );
+          })}
+
+          {/* Rotating Wheel SVG */}
           <div
-            className="h-full w-full overflow-hidden rounded-full bg-white"
-            style={{
-              transform: `rotate(${rotation}deg)`,
-              transition: prefersReduced
-                ? "transform 300ms ease-out"
-                : "transform 4.1s cubic-bezier(0.12, 0.85, 0.18, 1)",
-            }}
+            className="h-full w-full overflow-hidden rounded-full bg-white ring-4 ring-amber-100/90"
+            style={{ transform: `rotate(${rotation}deg)` }}
           >
             <svg viewBox="0 0 300 300" className="h-full w-full">
               <defs>
@@ -148,9 +256,11 @@ export function LuckyWheelStage({
                 const startAngle = idx * sliceAngle;
                 const endAngle = startAngle + sliceAngle;
                 const midAngle = startAngle + sliceAngle / 2;
-                const textPos = polarToCartesian(150, 150, 96, midAngle);
+                const textPos = polarToCartesian(150, 150, 100, midAngle);
                 const imgPos = polarToCartesian(150, 150, 62, midAngle);
+                const pegPos = polarToCartesian(150, 150, 144, startAngle);
                 const thumb = defaultPrizeThumb(prize);
+                const isWinner = landedId === prize.id && !spinning;
                 const isLight = /^#f[0-9a-f]{5}$/i.test(prize.colorHex) || prize.colorHex.toUpperCase() === "#FDE68A";
 
                 return (
@@ -158,15 +268,16 @@ export function LuckyWheelStage({
                     <path
                       d={slicePath(150, 150, 148, startAngle, endAngle)}
                       fill={prize.colorHex || "#F97316"}
-                      stroke="#FFFDF9"
-                      strokeWidth="2"
+                      stroke={isWinner ? "#FEF08A" : "#FFFDF9"}
+                      strokeWidth={isWinner ? "4" : "2"}
+                      opacity={landedId !== null && !spinning && !isWinner ? 0.72 : 1}
                     />
                     <text
                       x={textPos.x}
                       y={textPos.y}
                       fill={isLight ? "#1F2937" : "#FFFFFF"}
                       fontSize={safePrizes.length > 8 ? "9.5" : "11"}
-                      fontWeight="700"
+                      fontWeight="800"
                       textAnchor="middle"
                       dominantBaseline="middle"
                       transform={`rotate(${midAngle}, ${textPos.x}, ${textPos.y})`}
@@ -175,7 +286,7 @@ export function LuckyWheelStage({
                     </text>
                     {thumb ? (
                       <g transform={`translate(${imgPos.x}, ${imgPos.y}) rotate(${midAngle})`}>
-                        <circle r="15" fill="#FFFDF9" opacity="0.92" />
+                        <circle r="15" fill="#FFFDF9" opacity="0.95" />
                         <image
                           href={thumb}
                           x="-14"
@@ -187,6 +298,8 @@ export function LuckyWheelStage({
                         />
                       </g>
                     ) : null}
+                    {/* Rim Peg */}
+                    <circle cx={pegPos.x} cy={pegPos.y} r="3.5" fill="#FFFBEB" stroke="#B45309" strokeWidth="1.2" />
                   </g>
                 );
               })}
@@ -198,13 +311,13 @@ export function LuckyWheelStage({
             type="button"
             onClick={onPlay}
             disabled={disabled || spinning}
-            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-4 border-amber-100 bg-white shadow-lg transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-4 border-amber-100 bg-white shadow-xl transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             aria-label={playLabel}
           >
             <img
               src="/images/gamification/lucky-wheel-badge.jpg"
               alt=""
-              className="h-12 w-12 rounded-full object-cover"
+              className={`h-12 w-12 rounded-full object-cover ${spinning ? "animate-pulse" : ""}`}
             />
           </button>
         </div>
@@ -217,7 +330,14 @@ export function LuckyWheelStage({
           loading={spinning}
           disabled={disabled || spinning}
           onClick={onPlay}
-          style={{ backgroundColor: primaryColor, borderColor: primaryColor, minWidth: 180, height: 44, fontWeight: 600 }}
+          style={{
+            backgroundColor: primaryColor,
+            borderColor: primaryColor,
+            minWidth: 200,
+            height: 46,
+            fontWeight: 700,
+            boxShadow: `0 8px 20px -6px ${primaryColor}88`,
+          }}
         >
           {spinning ? "Đang quay..." : playLabel}
         </Button>
