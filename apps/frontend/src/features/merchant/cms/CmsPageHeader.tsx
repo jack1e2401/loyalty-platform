@@ -16,11 +16,11 @@ export function CmsPageHeader({ title, description, breadcrumbs, action }: CmsPa
       ) : null}
       <Flex align="center" justify="space-between" gap={16} wrap>
         <div className="min-w-0">
-          <Typography.Title level={2} className="!mb-0 !text-[22px]">
+          <Typography.Title level={2} className="!mb-0 !text-[26px]">
             {title}
           </Typography.Title>
           {description ? (
-            <Typography.Paragraph type="secondary" className="!mb-0 !mt-1">
+            <Typography.Paragraph type="secondary" className="!mb-0 !mt-1 !text-[15px]">
               {description}
             </Typography.Paragraph>
           ) : null}

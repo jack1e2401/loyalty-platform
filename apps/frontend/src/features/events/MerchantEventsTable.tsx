@@ -28,32 +28,33 @@ export function MerchantEventsTable({
     {
       title: "Sự kiện",
       key: "event",
+      width: 360,
       render: (_, item) => {
         const bannerSrc = resolveStorefrontAssetUrl(item.bannerUrl);
         const snippet = stripHtmlToText(item.description);
         return (
-          <Flex align="start" gap={12} className="min-w-0">
+          <Flex align="start" gap={12} className="min-w-0 max-w-[340px]">
             {bannerSrc ? (
               <img
                 src={bannerSrc}
                 alt={item.title}
-                className="h-14 w-20 shrink-0 rounded-lg border border-[#e3e9e2] object-cover"
+                className="h-16 w-22 shrink-0 rounded-lg border border-[#e3e9e2] object-cover"
               />
             ) : (
-              <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#dce4db] bg-[#f6f9f6] text-[#8ba091]">
-                <CalendarBlank size={20} />
+              <div className="flex h-16 w-22 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#dce4db] bg-[#f6f9f6] text-[#8ba091]">
+                <CalendarBlank size={22} />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[15px] font-semibold text-[#1f3829]">{item.title}</div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#556b5d]">
-                <MapPin size={14} className="shrink-0" />
+              <div className="truncate text-[16px] font-semibold text-[#1f3829]">{item.title}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[14px] text-[#556b5d]">
+                <MapPin size={15} className="shrink-0" />
                 <span className="truncate">
                   {item.locationName}
                   {item.locationAddress ? ` · ${item.locationAddress}` : ""}
                 </span>
               </div>
-              {snippet && <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-[#667c6e]">{snippet}</p>}
+              {snippet && <p className="mt-1 line-clamp-2 text-[14px] leading-5 text-[#667c6e]">{snippet}</p>}
             </div>
           </Flex>
         );
@@ -64,7 +65,7 @@ export function MerchantEventsTable({
       key: "schedule",
       width: 240,
       render: (_, item) => (
-        <span className="text-[13.5px] font-medium text-[#354c3d]">{formatEventSchedule(item.startAt, item.endAt)}</span>
+        <span className="text-[14px] font-medium text-[#354c3d]">{formatEventSchedule(item.startAt, item.endAt)}</span>
       ),
     },
     {
@@ -81,12 +82,12 @@ export function MerchantEventsTable({
     {
       title: "Thao tác",
       key: "actions",
-      width: 260,
+      width: 300,
       align: "right",
       render: (_, item) => {
         const publicUrl = storeSlug ? `/s/${storeSlug}/events/${item.slug}` : null;
         return (
-          <Space size={8} wrap>
+          <Space size={8} wrap={false} className="whitespace-nowrap">
             <Button
               type={item.status === "DRAFT" ? "primary" : "default"}
               disabled={busy}
