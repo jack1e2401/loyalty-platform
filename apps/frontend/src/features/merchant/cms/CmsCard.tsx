@@ -37,7 +37,7 @@ export function CmsCard({
       title={cardTitle}
       extra={extra}
       variant={variant}
-      className={`rounded-xl border-[#e3e9e2] shadow-[0_1px_3px_rgba(32,57,42,0.04)] ${className}`}
+      className={`min-w-0 overflow-hidden rounded-xl border-[#e3e9e2] shadow-[0_1px_3px_rgba(32,57,42,0.04)] ${className}`}
       {...rest}
     >
       {children}

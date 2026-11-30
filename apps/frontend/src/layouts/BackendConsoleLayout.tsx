@@ -172,7 +172,7 @@ export function BackendConsoleLayout() {
 
   return (
     <MerchantCmsProvider enabled>
-      <div className="min-h-dvh bg-[#f0f2f5] lg:pl-64">
+      <div className="min-h-dvh min-w-0 overflow-x-clip bg-[#f0f2f5] lg:pl-64">
         {menuOpen && (
           <button
             aria-label="Đóng menu"
@@ -386,20 +386,11 @@ export function BackendConsoleLayout() {
               <span className="size-1.5 rounded-full bg-emerald-500" />
               Hoạt động
             </span>
-            <Link
-              to="/s/hikari-coffee"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              <span>Xem gian hàng</span>
-              <ArrowSquareOut size={13} />
-            </Link>
           </div>
         </header>
 
         {/* Main Content Area */}
-        <main className="mx-auto max-w-[1400px] p-5 sm:p-6 lg:p-8">
+        <main className="mx-auto min-w-0 max-w-[1400px] p-5 sm:p-6 lg:p-8">
           <MerchantAccess />
         </main>
       </div>

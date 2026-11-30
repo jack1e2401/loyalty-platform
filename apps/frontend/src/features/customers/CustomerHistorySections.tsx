@@ -219,13 +219,15 @@ export function CustomerHistorySections({
     <CmsCard>
       <Tabs
         defaultActiveKey="orders"
+        animated={false}
+        className="min-w-0"
         items={[
           {
             key: "orders",
             label: `Lịch sử đơn hàng (${orderCount})`,
             forceRender: true,
             children: (
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <CmsDataTable
                   label="Lịch sử đơn hàng"
                   rows={customer.orders}
@@ -248,7 +250,7 @@ export function CustomerHistorySections({
             label: `Sổ biến động điểm (${pointCount})`,
             forceRender: true,
             children: (
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <CmsDataTable
                   label="Sổ biến động điểm"
                   rows={customer.pointLedger}
@@ -271,7 +273,7 @@ export function CustomerHistorySections({
             label: `Voucher đã đổi (${voucherCount})`,
             forceRender: true,
             children: (
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <CmsDataTable
                   label="Voucher đã đổi"
                   rows={customer.vouchers}
