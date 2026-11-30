@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyInventoryMovement } from "../../../apps/backend/src/modules/commerce/inventory/inventory.domain.js";
+import { readInventoryHistoryQuery } from "../../../apps/backend/src/modules/commerce/inventory/inventory.validation.js";
 
 test("sale stock reservation and payment consume on-hand exactly once", () => {
   const stocked = applyInventoryMovement({ onHand: 0, reserved: 0 }, "INITIAL_STOCK", 5);
@@ -43,4 +44,25 @@ test("discount voucher redemption consumes issuance capacity without reservation
     onHand: 0,
     reserved: 0,
   });
+});
+
+test("readInventoryHistoryQuery parses pagination, direction, search, and date bounds", () => {
+  const parsed = readInventoryHistoryQuery({
+    page: "2",
+    limit: "25",
+    q: "  nhap kho ",
+    direction: "in",
+    from: "2026-11-01",
+    to: "2026-11-30",
+  });
+  assert.equal(parsed.page, 2);
+  assert.equal(parsed.limit, 25);
+  assert.equal(parsed.q, "nhap kho");
+  assert.equal(parsed.direction, "in");
+  assert.equal(parsed.from?.toISOString(), "2026-11-01T00:00:00.000Z");
+  assert.equal(parsed.to?.toISOString(), "2026-11-30T23:59:59.999Z");
+
+  assert.throws(() => readInventoryHistoryQuery({ direction: "sideways" }), { statusCode: 400 });
+  assert.throws(() => readInventoryHistoryQuery({ from: "2026-11-30", to: "2026-11-01" }), { statusCode: 400 });
+  assert.throws(() => readInventoryHistoryQuery({ limit: "101" }), { statusCode: 400 });
 });

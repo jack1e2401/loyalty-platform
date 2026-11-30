@@ -4,8 +4,9 @@ import { prisma } from "../../../lib/prisma.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { withTransactionRetry } from "../../../lib/prisma-transaction.js";
 import { moveInventory, readInventoryBalance, toInventorySummary } from "./inventory.persistence.js";
+import type { InventoryHistoryQuery } from "./inventory.validation.js";
 
-const historyLimit = 100;
+const defaultHistoryLimit = 100;
 
 export type InventoryItemKind = "SALE_PRODUCT" | "REWARD_PRODUCT" | "DISCOUNT_VOUCHER";
 
@@ -21,7 +22,7 @@ function ownerFor(kind: InventoryItemKind, merchantId: number, id: number) {
 }
 
 export const inventoryRepository = {
-  async getInventory(merchantId: number, kind: InventoryItemKind, id: number) {
+  async getInventory(merchantId: number, kind: InventoryItemKind, id: number, query?: InventoryHistoryQuery) {
     const owner = ownerFor(kind, merchantId, id);
     const balance = await prisma.inventoryBalance.findFirst({ where: { ...owner } });
     if (!balance) {
@@ -29,12 +30,37 @@ export const inventoryRepository = {
       const voucher = await prisma.voucherDefinition.findFirst({ where: { id, merchantId, type: "DISCOUNT" }, select: { id: true } });
       return voucher ? { inventory: null, movements: [], requiresInitialization: true } : null;
     }
-    const movements = await prisma.inventoryMovement.findMany({
-      where: { balanceId: balance.id },
-      include: { actor: { select: { email: true } } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: historyLimit,
-    });
+
+    const page = query?.page ?? 1;
+    const limit = query?.limit ?? defaultHistoryLimit;
+    const where: Prisma.InventoryMovementWhereInput = {
+      balanceId: balance.id,
+      ...(query?.direction === "in" ? { quantityDelta: { gt: 0 } } : {}),
+      ...(query?.direction === "out" ? { quantityDelta: { lt: 0 } } : {}),
+      ...(query?.from || query?.to
+        ? { createdAt: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } }
+        : {}),
+      ...(query?.q
+        ? {
+            OR: [
+              { reason: { contains: query.q } },
+              { actor: { is: { email: { contains: query.q } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [movements, totalItems] = await prisma.$transaction([
+      prisma.inventoryMovement.findMany({
+        where,
+        include: { actor: { select: { email: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.inventoryMovement.count({ where }),
+    ]);
+
     return {
       inventory: toInventorySummary(balance),
       movements: movements.map((movement) => ({
@@ -52,6 +78,12 @@ export const inventoryRepository = {
         actorEmail: movement.actor?.email ?? null,
         createdAt: movement.createdAt.toISOString(),
       })),
+      pagination: {
+        page,
+        limit,
+        totalItems,
+        totalPages: totalItems === 0 ? 0 : Math.ceil(totalItems / limit),
+      },
     };
   },
 

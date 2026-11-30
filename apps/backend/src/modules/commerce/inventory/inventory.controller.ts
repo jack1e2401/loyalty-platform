@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import { inventoryService } from "./inventory.service.js";
-import { readInventoryAdjustment, readRouteId } from "./inventory.validation.js";
+import { readInventoryAdjustment, readInventoryHistoryQuery, readRouteId } from "./inventory.validation.js";
 import type { InventoryItemKind } from "./inventory.repository.js";
 
 function params(request: Parameters<RequestHandler>[0], kind: InventoryItemKind) {
@@ -11,7 +11,8 @@ function params(request: Parameters<RequestHandler>[0], kind: InventoryItemKind)
 export function inventoryHandlers(kind: InventoryItemKind) {
   const get: RequestHandler = async (request, response) => {
     const { id } = params(request, kind);
-    response.json(await inventoryService.get(response.locals.user.id, kind, id));
+    const query = readInventoryHistoryQuery(request.query as Record<string, unknown>);
+    response.json(await inventoryService.get(response.locals.user.id, kind, id, query));
   };
   const adjust = (direction: "in" | "out"): RequestHandler => async (request, response) => {
     const { id } = params(request, kind);
