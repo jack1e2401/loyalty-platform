@@ -146,13 +146,16 @@ describe("V4 Events UI", () => {
       expect(calls.some((c) => c.url.includes("status=DRAFT"))).toBe(true);
     });
 
-    // Open create modal and test schedule validation + valid submit
+    // Open create drawer and test schedule validation + valid submit
     fireEvent.click(screen.getByRole("button", { name: /Tạo sự kiện/i }));
     fireEvent.change(screen.getByLabelText(/Tiêu đề sự kiện/i), { target: { value: "Sự kiện mới" } });
     fireEvent.change(screen.getByLabelText(/Thời gian bắt đầu/i), { target: { value: "2026-12-05T10:00" } });
     fireEvent.change(screen.getByLabelText(/Thời gian kết thúc/i), { target: { value: "2026-12-05T09:00" } });
     fireEvent.change(screen.getByLabelText(/Tên địa điểm/i), { target: { value: "Quán Mộc" } });
-    fireEvent.change(screen.getByLabelText(/Mô tả sự kiện/i), { target: { value: "Mô tả chi tiết" } });
+    const descEditor = screen.getByRole("textbox", { name: "Mô tả sự kiện" });
+    descEditor.innerHTML = "<p>Mô tả chi tiết</p>";
+    fireEvent.input(descEditor);
+    await new Promise((resolve) => setTimeout(resolve, 30));
     fireEvent.click(screen.getByRole("button", { name: "Tạo bản nháp" }));
 
     await waitFor(() => {
@@ -267,7 +270,7 @@ describe("V4 Events UI", () => {
     });
   });
 
-  it("renders PublicEventDetailPage with safe plain-text description and back navigation", async () => {
+  it("renders PublicEventDetailPage with sanitized HTML description and back navigation", async () => {
     mockFetchHandler = vi.fn().mockImplementation(async () => {
       return Response.json({
         merchant: { id: 2, name: "Tiệm Cà Phê Mộc", slug: "moc-cafe" },
@@ -287,7 +290,8 @@ describe("V4 Events UI", () => {
       expect(screen.getByRole("heading", { name: "Đêm Nhạc Acoustic" })).toBeInTheDocument();
     });
     expect(screen.getByText(/Quán Mộc Quận 1/)).toBeInTheDocument();
-    expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
+    expect(screen.getByText(/Nhạc sống cuối tuần/)).toBeInTheDocument();
+    expect(screen.queryByText(/<script>alert\(1\)<\/script>/)).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(screen.getByRole("link", { name: /Tất cả sự kiện/i })).toHaveAttribute(
       "href",

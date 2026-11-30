@@ -5,6 +5,7 @@ import { createEventsClient, translateEventError } from "../../api/events-client
 import { resolveStorefrontAssetUrl } from "../../api/storefront-client";
 import { useResource } from "../../api/useResource";
 import { Button, Card, ErrorState, LoadingState } from "../../components/ui";
+import { RichTextContent } from "../../components/ui/RichTextContent";
 import { useEnsureMembership } from "../customers/useEnsureMembership";
 import { useStorefrontShell } from "../storefront/shared/storefront-context";
 import { formatEventSchedule } from "./event-format";
@@ -84,7 +85,7 @@ export function PublicEventDetailPage() {
 
             <div className="border-t border-[#e7ede6] pt-6">
               <h2 className="mb-3 text-base font-extrabold text-[#20392a]">Thông tin chi tiết</h2>
-              <p className="whitespace-pre-line text-base leading-7 text-[#34493b]">{event.description}</p>
+              <RichTextContent html={event.description} className="text-base leading-7" />
             </div>
           </div>
         </Card>

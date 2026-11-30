@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus } from "@phosphor-icons/react";
+import { Alert, Button, Input } from "antd";
+import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { useAuthSession } from "../../api/auth-session";
 import { createCommerceClient } from "../../api/commerce-http";
 import { createEventsClient, translateEventError } from "../../api/events-client";
@@ -10,12 +11,12 @@ import type {
   UpdateEventInput,
 } from "../../api/events-types";
 import { useResource } from "../../api/useResource";
-import { Button, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/ui";
+import { EmptyState, ErrorState, LoadingState } from "../../components/ui";
 import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
+import { CmsFilterBar, CmsPageHeader, CmsStatCard } from "../merchant/cms";
 import { MerchantPagination } from "../merchant/cms/MerchantPagination";
-import { EventFormDialog } from "./EventFormDialog";
-import { MerchantEventCard } from "./MerchantEventCard";
-import { MerchantEventFilters } from "./MerchantEventFilters";
+import { EventFormDrawer } from "./EventFormDrawer";
+import { MerchantEventsTable } from "./MerchantEventsTable";
 
 const eventsApi = createEventsClient();
 const commerceApi = createCommerceClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
@@ -137,6 +138,11 @@ export function MerchantEventsPage() {
   const items = resource.data?.items ?? [];
   const pagination = resource.data?.pagination;
   const hasActiveFilters = Boolean(statusFilter || searchQuery);
+  const nowMs = Date.now();
+  const publishedCount = items.filter((item) => item.status === "PUBLISHED").length;
+  const upcomingCount = items.filter(
+    (item) => item.status === "PUBLISHED" && new Date(item.startAt).getTime() > nowMs,
+  ).length;
 
   function clearFilters() {
     setStatusFilter("");
@@ -146,40 +152,67 @@ export function MerchantEventsPage() {
   }
 
   return (
-    <>
-      <PageHeader
+    <div className="merchant-cms">
+      <CmsPageHeader
         title="Sự kiện"
-        description="Quản lý bài giới thiệu sự kiện và lịch trình hiển thị tại trang công khai của cửa hàng."
+        description="Quản lý bài giới thiệu sự kiện, ảnh bìa và lịch trình hiển thị tại trang công khai của cửa hàng."
         action={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => {
-                setFormError("");
-                setFormTarget("new");
-              }}
-            >
-              <Plus size={16} /> Tạo sự kiện
-            </Button>
-          </div>
+          <Button
+            type="primary"
+            icon={<Plus size={16} />}
+            onClick={() => {
+              setFormError("");
+              setFormTarget("new");
+            }}
+          >
+            Tạo sự kiện
+          </Button>
         }
       />
 
-      <MerchantEventFilters
-        searchInput={searchInput}
-        onSearchInputChange={setSearchInput}
-        statusFilter={statusFilter}
-        onStatusFilterChange={(val) => {
-          setPage(1);
-          setStatusFilter(val);
-        }}
-        onSubmit={handleSearchSubmit}
-      />
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <CmsStatCard label="Tổng sự kiện" value={pagination?.totalItems ?? items.length} description="Theo bộ lọc hiện tại" />
+        <CmsStatCard label="Đã xuất bản" value={publishedCount} description="Trên trang hiện tại" />
+        <CmsStatCard label="Sắp diễn ra" value={upcomingCount} description="Sự kiện công khai chưa bắt đầu" />
+      </div>
 
-      {notice && (
-        <p role="status" className="mb-4 rounded-xl bg-[#e1f2df] p-4 text-sm text-[#357044]">
-          {notice}
-        </p>
-      )}
+      <CmsFilterBar label="Bộ lọc sự kiện">
+        <form onSubmit={handleSearchSubmit} className="flex min-w-[240px] flex-1 items-center gap-2">
+          <Input
+            aria-label="Tìm kiếm sự kiện"
+            prefix={<MagnifyingGlass size={15} className="text-[#738879]" />}
+            placeholder="Tìm theo tiêu đề hoặc địa điểm..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            allowClear
+            onClear={() => {
+              setSearchInput("");
+              setPage(1);
+              setSearchQuery("");
+            }}
+          />
+          <Button htmlType="submit">Tìm</Button>
+        </form>
+        <select
+          aria-label="Lọc theo trạng thái"
+          value={statusFilter}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value as EventStatus | "");
+          }}
+          className="h-9 rounded-lg border border-[#d6dfd4] bg-white px-3 text-sm text-[#1f3829] focus:border-[#356b43] focus:outline-none"
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="DRAFT">Nháp</option>
+          <option value="PUBLISHED">Đã xuất bản</option>
+        </select>
+        {hasActiveFilters && (
+          <Button onClick={clearFilters}>Đặt lại</Button>
+        )}
+      </CmsFilterBar>
+
+      {notice && <Alert type="success" showIcon title={notice} className="mb-4" />}
+
       {resource.loading ? (
         <LoadingState cards={3} />
       ) : resource.error ? (
@@ -194,11 +227,10 @@ export function MerchantEventsPage() {
           }
           action={
             hasActiveFilters ? (
-              <Button variant="outline" onClick={clearFilters}>
-                Xóa bộ lọc
-              </Button>
+              <Button onClick={clearFilters}>Xóa bộ lọc</Button>
             ) : (
               <Button
+                type="primary"
                 onClick={() => {
                   setFormError("");
                   setFormTarget("new");
@@ -211,32 +243,38 @@ export function MerchantEventsPage() {
         />
       ) : (
         <div className="space-y-4">
-          {items.map((item) => (
-            <MerchantEventCard
-              key={item.id}
-              item={item}
-              storeSlug={storeSlug}
-              busy={busy}
-              onEdit={(target) => {
-                setFormError("");
-                setFormTarget(target);
-              }}
-              onTogglePublish={requestTogglePublish}
-              onDelete={(target) => {
-                setDeleteError("");
-                setDeleteTarget(target);
+          <MerchantEventsTable
+            items={items}
+            storeSlug={storeSlug}
+            busy={busy}
+            onEdit={(target) => {
+              setFormError("");
+              setFormTarget(target);
+            }}
+            onTogglePublish={requestTogglePublish}
+            onDelete={(target) => {
+              setDeleteError("");
+              setDeleteTarget(target);
+            }}
+          />
+
+          {pagination && (
+            <MerchantPagination
+              page={pagination.page}
+              limit={pagination.limit}
+              totalItems={pagination.totalItems}
+              onChange={(nextPage, nextLimit) => {
+                setPage(nextPage);
+                setLimit(nextLimit);
               }}
             />
-          ))}
-
-          {pagination && <MerchantPagination page={pagination.page} limit={pagination.limit}
-            totalItems={pagination.totalItems} onChange={(nextPage, nextLimit) => { setPage(nextPage); setLimit(nextLimit); }} />}
-
+          )}
         </div>
       )}
 
-      <EventFormDialog
+      <EventFormDrawer
         target={formTarget}
+        token={token}
         busy={busy}
         error={formError}
         onClose={() => setFormTarget(null)}
@@ -275,6 +313,6 @@ export function MerchantEventsPage() {
         error={deleteError}
         onConfirm={handleConfirmDelete}
       />
-    </>
+    </div>
   );
 }

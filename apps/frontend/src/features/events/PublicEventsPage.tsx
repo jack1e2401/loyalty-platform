@@ -6,6 +6,7 @@ import type { MerchantEventDto, PublicEventScope } from "../../api/events-types"
 import { resolveStorefrontAssetUrl } from "../../api/storefront-client";
 import { useResource } from "../../api/useResource";
 import { Button, Card, EmptyState, ErrorState, LoadingState } from "../../components/ui";
+import { stripHtmlToText } from "../../lib/rich-text";
 import { useEnsureMembership } from "../customers/useEnsureMembership";
 import { useStorefrontShell } from "../storefront/shared/storefront-context";
 import { formatEventSchedule } from "./event-format";
@@ -174,8 +175,8 @@ function PublicEventCard({ storeSlug, event }: { storeSlug: string; event: Merch
             </span>
           </p>
         </div>
-        <p className="line-clamp-3 whitespace-pre-line text-sm leading-6 text-[#5d6f62]">
-          {event.description}
+        <p className="line-clamp-3 text-sm leading-6 text-[#5d6f62]">
+          {stripHtmlToText(event.description)}
         </p>
         <div className="mt-auto pt-2">
           <Button asChild size="sm" variant="outline">
