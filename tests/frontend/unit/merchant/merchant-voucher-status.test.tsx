@@ -3,13 +3,31 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import type { VoucherDefinitionDto } from "../../../../apps/frontend/src/api/commerce-types";
-import { MerchantVoucherTableRow } from "../../../../apps/frontend/src/features/merchant/MerchantVoucherTableRow";
 
-const definition: VoucherDefinitionDto = {
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  products: vi.fn(),
+}));
+
+vi.mock("../../../../apps/frontend/src/features/merchant/merchant-page-support", () => ({
+  useToken: () => "merchant-token",
+  message: (error: unknown) => (error instanceof Error ? error.message : "Lỗi"),
+  api: {
+    listMerchantVoucherDefinitions: mocks.list,
+    createVoucherDefinition: mocks.create,
+    updateVoucherDefinition: mocks.update,
+    listOwnProducts: mocks.products,
+  },
+}));
+
+import { MerchantVouchers } from "../../../../apps/frontend/src/features/merchant/backend/BackendMerchantVouchersPage";
+
+const definition = {
   id: 4,
   merchantId: 2,
-  type: "DISCOUNT",
+  type: "DISCOUNT" as const,
   title: "Giảm 20.000đ",
   pointsCost: 200,
   discountAmount: "20000",
@@ -21,31 +39,38 @@ const definition: VoucherDefinitionDto = {
 };
 
 describe("merchant voucher status action", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
 
-  it("exposes the status action and waits for confirmation before toggling", async () => {
-    const onToggle = vi.fn().mockResolvedValue(undefined);
+  it("exposes the status switch and waits for confirmation before toggling", async () => {
+    mocks.list.mockResolvedValue({
+      definitions: [definition],
+      counts: { all: 1, discount: 1, reward: 0 },
+      pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+    });
+    mocks.update.mockResolvedValue({
+      definition: { ...definition, isActive: false },
+    });
+
     render(
       <MemoryRouter>
-        <table>
-          <tbody>
-            <MerchantVoucherTableRow
-              definition={definition}
-              token="merchant-token"
-              statusBusy={false}
-              onToggle={onToggle}
-              onDefinitionChange={vi.fn()}
-            />
-          </tbody>
-        </table>
+        <MerchantVouchers />
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Tắt voucher Giảm 20.000đ" }));
+    const toggleSwitch = await screen.findByRole("switch", {
+      name: "Tắt voucher Giảm 20.000đ",
+    });
+    fireEvent.click(toggleSwitch);
+
     expect(screen.getByText("Tắt voucher?")).toBeInTheDocument();
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Tắt voucher" }));
-    await waitFor(() => expect(onToggle).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith(4, { isActive: false }, "merchant-token"),
+    );
   });
 });
