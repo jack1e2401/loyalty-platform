@@ -4,6 +4,7 @@ import type { OrderDto } from "../../commerce/orders/orders.types.js";
 
 export type CustomerTier = TierLevel | "UNRANKED";
 export type CustomerPurchaseStatus = "all" | "buyers" | "non_buyers";
+export type CustomerSortBy = "joinedAt" | "availablePoints" | "netSpendVnd" | "paidOrderCount" | "lastPurchaseAt";
 
 export interface CustomerListQuery {
   q?: string;
@@ -11,6 +12,8 @@ export interface CustomerListQuery {
   purchaseStatus: CustomerPurchaseStatus;
   page: number;
   limit: number;
+  sortBy?: CustomerSortBy;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface CustomerSummaryDto {

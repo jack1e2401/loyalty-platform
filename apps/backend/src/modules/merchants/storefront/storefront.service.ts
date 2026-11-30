@@ -9,7 +9,12 @@ export const storefrontService = {
   async getMerchantStorefront(ownerId: number) {
     const merchant = await merchantService.getOwnStore(ownerId);
     const config = await storefrontRepository.getConfig(merchant);
-    return { merchant, config: await withStoreProfile(merchant.id, config, config) };
+    const dynamic = await storefrontRepository.loadDynamicStorefrontData(merchant.id, config.featuredProductIds);
+    return {
+      merchant,
+      config: await withStoreProfile(merchant.id, config, config),
+      featuredProducts: dynamic.featuredProducts,
+    };
   },
   async saveConfig(ownerId: number, input: StorefrontConfig) {
     const merchant = await merchantService.getOwnStore(ownerId);

@@ -5,11 +5,13 @@ import { selectQualifiedTier, type TierQualificationMode, type TierThreshold } f
 import type {
   CustomerListQuery,
   CustomerPurchaseStatus,
+  CustomerSortBy,
   CustomerStatsDto,
   CustomerTier,
 } from "./customers.types.js";
 
 const VALID_PURCHASE_STATUSES: readonly CustomerPurchaseStatus[] = ["all", "buyers", "non_buyers"];
+const VALID_SORT_BY: readonly CustomerSortBy[] = ["joinedAt", "availablePoints", "netSpendVnd", "paidOrderCount", "lastPurchaseAt"];
 
 function readPositiveInt(raw: unknown, fallback: number, max: number): number {
   if (raw === undefined || raw === "") return fallback;
@@ -52,12 +54,32 @@ export function parseCustomerListQuery(query: Record<string, unknown>): Customer
     purchaseStatus = statusRaw as CustomerPurchaseStatus;
   }
 
+  const sortByRaw = query.sortBy;
+  let sortBy: CustomerSortBy | undefined;
+  if (sortByRaw !== undefined && sortByRaw !== "") {
+    if (typeof sortByRaw !== "string" || !VALID_SORT_BY.includes(sortByRaw as CustomerSortBy)) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    sortBy = sortByRaw as CustomerSortBy;
+  }
+
+  const sortOrderRaw = query.sortOrder;
+  let sortOrder: "asc" | "desc" | undefined;
+  if (sortOrderRaw !== undefined && sortOrderRaw !== "") {
+    if (sortOrderRaw !== "asc" && sortOrderRaw !== "desc") {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    sortOrder = sortOrderRaw;
+  }
+
   return {
     q,
     tier,
     purchaseStatus,
     page: readPositiveInt(query.page, 1, 1_000_000),
     limit: readPositiveInt(query.limit, 20, 100),
+    ...(sortBy ? { sortBy } : {}),
+    ...(sortOrder ? { sortOrder } : {}),
   };
 }
 

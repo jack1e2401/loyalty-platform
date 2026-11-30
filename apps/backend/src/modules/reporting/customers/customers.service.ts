@@ -15,7 +15,7 @@ import type {
 export async function listMerchantCustomers(
   merchantId: number,
   query: CustomerListQuery,
-): Promise<{ items: CustomerSummaryDto[]; pagination: PaginationDto; tiers: { level: string; name: string }[] }> {
+): Promise<{ items: CustomerSummaryDto[]; pagination: PaginationDto; tiers: { level: string; name: string; color: string | null }[] }> {
   const [configuredTiers, rule] = await Promise.all([
     prisma.loyaltyTier.findMany({ where: { merchantId, isActive: true }, orderBy: { sortOrder: "asc" } }),
     prisma.loyaltyRule.findUnique({ where: { merchantId } }),
@@ -54,21 +54,51 @@ export async function listMerchantCustomers(
   const purchaseFilter = query.purchaseStatus === "buyers" ? Prisma.sql`AND ${hasOrders}`
     : query.purchaseStatus === "non_buyers" ? Prisma.sql`AND NOT ${hasOrders}` : Prisma.empty;
   const tierFilter = query.tier ? Prisma.sql`AND (${tierExpression}) = ${query.tier}` : Prisma.empty;
-  const where = Prisma.sql`FROM \`MerchantMembership\` m JOIN \`User\` u ON u.id = m.memberId
+  const sortBy = query.sortBy ?? "joinedAt";
+  const isAsc = query.sortOrder === "asc";
+  const walletJoin = sortBy === "availablePoints"
+    ? Prisma.sql`LEFT JOIN \`LoyaltyWallet\` lw ON lw.membershipId = m.id`
+    : Prisma.empty;
+  const orderJoin = sortBy === "netSpendVnd" || sortBy === "paidOrderCount" || sortBy === "lastPurchaseAt"
+    ? Prisma.sql`LEFT JOIN (
+        SELECT o.memberId,
+          SUM(o.total) AS netSpend,
+          SUM(CASE WHEN o.status = 'PAID' THEN 1 ELSE 0 END) AS paidCount,
+          MAX(o.paidAt) AS lastPurchase
+        FROM \`Order\` o
+        WHERE o.merchantId = ${merchantId} AND o.status IN ('PAID', 'REFUND_PENDING')
+        GROUP BY o.memberId
+      ) os ON os.memberId = m.memberId`
+    : Prisma.empty;
+  const orderBySql =
+    sortBy === "availablePoints"
+      ? (isAsc ? Prisma.sql`ORDER BY COALESCE(lw.availablePoints, 0) ASC, m.id ASC` : Prisma.sql`ORDER BY COALESCE(lw.availablePoints, 0) DESC, m.id DESC`)
+      : sortBy === "netSpendVnd"
+        ? (isAsc ? Prisma.sql`ORDER BY COALESCE(os.netSpend, 0) ASC, m.id ASC` : Prisma.sql`ORDER BY COALESCE(os.netSpend, 0) DESC, m.id DESC`)
+        : sortBy === "paidOrderCount"
+          ? (isAsc ? Prisma.sql`ORDER BY COALESCE(os.paidCount, 0) ASC, m.id ASC` : Prisma.sql`ORDER BY COALESCE(os.paidCount, 0) DESC, m.id DESC`)
+          : sortBy === "lastPurchaseAt"
+            ? (isAsc ? Prisma.sql`ORDER BY os.lastPurchase ASC, m.id ASC` : Prisma.sql`ORDER BY os.lastPurchase DESC, m.id DESC`)
+            : (isAsc ? Prisma.sql`ORDER BY m.createdAt ASC, m.id ASC` : Prisma.sql`ORDER BY m.createdAt DESC, m.id DESC`);
+
+  const where = Prisma.sql`FROM \`MerchantMembership\` m JOIN \`User\` u ON u.id = m.memberId ${walletJoin} ${orderJoin}
     WHERE m.merchantId = ${merchantId} ${searchFilter} ${purchaseFilter} ${tierFilter}`;
   const [ids, counts] = await prisma.$transaction([
-    prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT m.id ${where} ORDER BY m.createdAt DESC, m.id DESC
+    prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT m.id ${where} ${orderBySql}
       LIMIT ${query.limit} OFFSET ${(query.page - 1) * query.limit}`),
     prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS total ${where}`),
   ]);
-  const memberships = ids.length ? await prisma.merchantMembership.findMany({
+  const rawMemberships = ids.length ? await prisma.merchantMembership.findMany({
     where: { merchantId, id: { in: ids.map(({ id }) => id) } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     include: {
       member: { select: { id: true, email: true, name: true, phone: true } },
       wallet: { include: { _count: { select: { transactions: { where: { type: "EARN" } } } } } },
     },
   }) : [];
+  const membershipById = new Map(rawMemberships.map((item) => [item.id, item]));
+  const memberships = ids
+    .map(({ id }) => membershipById.get(id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
   const memberIds = memberships.map(({ memberId }) => memberId);
   const orderGroups = memberIds.length ? await prisma.order.groupBy({
     by: ["memberId", "status"],
@@ -154,7 +184,7 @@ export async function listMerchantCustomers(
 
   return {
     items,
-    tiers: tiers.map(({ level, name }) => ({ level, name })),
+    tiers: tiers.map(({ level, name, color }) => ({ level, name, color: color ?? null })),
     pagination: {
       page: query.page,
       limit: query.limit,

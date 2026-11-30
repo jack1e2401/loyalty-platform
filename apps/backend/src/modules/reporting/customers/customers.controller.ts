@@ -5,10 +5,36 @@ import { readRouteId } from "../../commerce/products/products.validation.js";
 import { parseCustomerListQuery } from "./customers.domain.js";
 import { getMerchantCustomerDetail, listMerchantCustomers } from "./customers.service.js";
 
+function escapeCsv(value: string | number | null | undefined): string {
+  const str = String(value ?? "");
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, "\"\"")}"` : str;
+}
+
 export const listCustomers: RequestHandler = async (request, response) => {
   const merchant = await merchantService.getOwnStore(response.locals.user.id);
   const query = parseCustomerListQuery(request.query as Record<string, unknown>);
-  response.json(await listMerchantCustomers(merchant.id, query));
+  const result = await listMerchantCustomers(merchant.id, query);
+  if (request.query.format === "csv") {
+    const header = ["ID", "Email", "Tên", "SĐT", "Hạng", "Điểm khả dụng", "Đơn đã trả", "Chi tiêu (VND)", "Mua gần nhất"].join(",");
+    const rows = result.items.map((item) =>
+      [
+        item.memberId,
+        item.email,
+        item.name ?? "",
+        item.phone ?? "",
+        item.tier,
+        item.availablePoints,
+        item.paidOrderCount,
+        item.netSpendVnd,
+        item.lastPurchaseAt ?? "",
+      ].map(escapeCsv).join(","),
+    );
+    response.setHeader("Content-Type", "text/csv; charset=utf-8");
+    response.setHeader("Content-Disposition", "attachment; filename=\"merchant-customers.csv\"");
+    response.send(`\uFEFF${[header, ...rows].join("\n")}`);
+    return;
+  }
+  response.json(result);
 };
 
 export const getCustomerDetail: RequestHandler = async (request, response) => {
