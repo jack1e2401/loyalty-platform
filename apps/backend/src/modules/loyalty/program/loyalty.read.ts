@@ -112,7 +112,7 @@ async function readWallet(memberId: number, merchantId: number) {
       transactions: transactions.map((entry) => ({
         id: entry.id, type: entry.type, ...describeTransaction(entry), reason: entry.reason,
         eventRef: entry.eventRef, source: entry.source, actorId: entry.actorId,
-        orderId: entry.orderId, memberVoucherId: entry.memberVoucherId, createdAt: entry.createdAt.toISOString(),
+        orderId: entry.orderId, memberVoucherId: entry.memberRewardId, createdAt: entry.createdAt.toISOString(),
       })),
     };
     return { member: membership?.member ?? null, wallet };
@@ -344,7 +344,7 @@ export async function listMerchantTransactions(merchantId: number, filters: Merc
         },
       },
       order: { select: { id: true, total: true, status: true } },
-      memberVoucher: { select: { id: true, snapshotTitle: true, snapshotType: true } },
+      memberReward: { select: { id: true, snapshotTitle: true, snapshotType: true } },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: filters.page === undefined ? limit + 1 : limit,
@@ -370,7 +370,7 @@ export async function listMerchantTransactions(merchantId: number, filters: Merc
       source: entry.source,
       actorId: entry.actorId,
       orderId: entry.orderId,
-      memberVoucherId: entry.memberVoucherId,
+      memberVoucherId: entry.memberRewardId,
       createdAt: entry.createdAt.toISOString(),
       memberId: entry.wallet.membership.memberId,
       memberEmail: entry.wallet.membership.member.email,
@@ -380,10 +380,10 @@ export async function listMerchantTransactions(merchantId: number, filters: Merc
         total: entry.order.total.toFixed(0),
         status: entry.order.status,
       } : null,
-      voucherSummary: entry.memberVoucher ? {
-        id: entry.memberVoucher.id,
-        title: entry.memberVoucher.snapshotTitle,
-        type: entry.memberVoucher.snapshotType,
+      voucherSummary: entry.memberReward ? {
+        id: entry.memberReward.id,
+        title: entry.memberReward.snapshotTitle,
+        type: entry.memberReward.snapshotType,
       } : null,
     };
   });

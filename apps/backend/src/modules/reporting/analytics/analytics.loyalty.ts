@@ -20,7 +20,7 @@ export async function getLoyaltyKpisInRange(merchantId: number, range: Analytics
       },
       _sum: { delta: true },
     }),
-    prisma.memberVoucher.count({
+    prisma.memberReward.count({
       where: {
         membership: { merchantId },
         status: "USED",

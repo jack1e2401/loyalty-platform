@@ -57,11 +57,11 @@ after(async () => {
   const memberships = await prisma.merchantMembership.findMany({ where: { memberId: { in: fixtureIds } }, select: { id: true } });
   const membershipIds = memberships.map((item) => item.id);
   await prisma.pointTransaction.deleteMany({ where: { wallet: { membershipId: { in: membershipIds } } } });
-  await prisma.memberVoucher.deleteMany({ where: { membershipId: { in: membershipIds } } });
+  await prisma.memberReward.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.merchantMembership.deleteMany({ where: { id: { in: membershipIds } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: { in: merchantIds } } });
-  await prisma.voucherDefinition.deleteMany({ where: { merchantId: { in: merchantIds } } });
+  await prisma.loyaltyReward.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.product.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.merchant.deleteMany({ where: { id: { in: merchantIds } } });
   await prisma.user.deleteMany({ where: { id: { in: fixtureIds } } });
@@ -117,7 +117,7 @@ test("hiding a reward product blocks new redemptions and preserves issued reward
 });
 
 test("existing unlinked reward definitions remain redeemable", async () => {
-  const definition = await prisma.voucherDefinition.create({ data: {
+  const definition = await prisma.loyaltyReward.create({ data: {
     merchantId: merchantBId, type: "REWARD", title: "Quà trước đây", pointsCost: 50, rewardDescription: "Ly sưu tầm",
   } });
   const membership = await prisma.merchantMembership.create({ data: { memberId: fixtureIds[3], merchantId: merchantBId } });
@@ -211,36 +211,36 @@ test("reward cancellation: migration data preservation backfills REWARD vouchers
     update: {},
   });
 
-  const discountDef = await prisma.voucherDefinition.create({
+  const discountDef = await prisma.loyaltyReward.create({
     data: {
       merchantId: merchantAId, type: "DISCOUNT", title: "Test Disc Def", pointsCost: 10, discountAmount: "10000", rewardDescription: null,
     },
   });
-  const rewardDef = await prisma.voucherDefinition.create({
+  const rewardDef = await prisma.loyaltyReward.create({
     data: {
       merchantId: merchantAId, type: "REWARD", title: "Test Rew Def", pointsCost: 50, discountAmount: null, rewardDescription: "Quà test backfill",
     },
   });
 
-  const discountAvailable = await prisma.memberVoucher.create({
+  const discountAvailable = await prisma.memberReward.create({
     data: {
-      membershipId: membership.id, definitionId: discountDef.id, snapshotType: "DISCOUNT", snapshotTitle: "Disc Avail", snapshotPointsCost: 10, snapshotDiscountAmount: "10000", snapshotRewardDescription: null, status: "AVAILABLE",
+      membershipId: membership.id, rewardId: discountDef.id, snapshotType: "DISCOUNT", snapshotTitle: "Disc Avail", snapshotPointsCost: 10, snapshotDiscountAmount: "10000", snapshotRewardDescription: null, status: "AVAILABLE",
     },
   });
-  const rewardLegacy = await prisma.memberVoucher.create({
+  const rewardLegacy = await prisma.memberReward.create({
     data: {
-      membershipId: membership.id, definitionId: rewardDef.id, snapshotType: "REWARD", snapshotTitle: "Rew Legacy", snapshotPointsCost: 50, snapshotDiscountAmount: null, snapshotRewardDescription: "Quà test backfill", status: "AVAILABLE",
+      membershipId: membership.id, rewardId: rewardDef.id, snapshotType: "REWARD", snapshotTitle: "Rew Legacy", snapshotPointsCost: 50, snapshotDiscountAmount: null, snapshotRewardDescription: "Quà test backfill", status: "AVAILABLE",
     },
   });
 
   await prisma.$executeRawUnsafe(
-    "UPDATE `MemberVoucher` SET `status` = 'PENDING_FULFILLMENT' WHERE `snapshotType` = 'REWARD' AND `status` = 'AVAILABLE';"
+    "UPDATE `MemberReward` SET `status` = 'PENDING_FULFILLMENT' WHERE `snapshotType` = 'REWARD' AND `status` = 'AVAILABLE';"
   );
 
-  const checkDiscountAvail = await prisma.memberVoucher.findUniqueOrThrow({ where: { id: discountAvailable.id } });
+  const checkDiscountAvail = await prisma.memberReward.findUniqueOrThrow({ where: { id: discountAvailable.id } });
   assert.equal(checkDiscountAvail.status, "AVAILABLE");
 
-  const checkRewardLegacy = await prisma.memberVoucher.findUniqueOrThrow({ where: { id: rewardLegacy.id } });
+  const checkRewardLegacy = await prisma.memberReward.findUniqueOrThrow({ where: { id: rewardLegacy.id } });
   assert.equal(checkRewardLegacy.status, "PENDING_FULFILLMENT");
 
   const cancelBackfilled = await request(`/api/merchant/rewards/${rewardLegacy.id}/cancel`, "POST", merchantAToken, {

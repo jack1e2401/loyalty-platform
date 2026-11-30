@@ -9,7 +9,7 @@ export type InventoryOwner = {
   merchantId: number;
   ownerType: InventoryOwnerType;
   productId?: number;
-  voucherDefinitionId?: number;
+  loyaltyRewardId?: number;
 };
 
 export type MoveInventoryInput = InventoryOwner & {
@@ -19,15 +19,15 @@ export type MoveInventoryInput = InventoryOwner & {
   eventRef: string;
   actorId?: number | null;
   orderId?: number | null;
-  memberVoucherId?: number | null;
+  memberRewardId?: number | null;
   requestKey?: string | null;
 };
 
 export async function readInventoryBalance(tx: InventoryTx, owner: InventoryOwner) {
   const selector = owner.productId !== undefined
     ? { productId: owner.productId }
-    : owner.voucherDefinitionId !== undefined
-      ? { voucherDefinitionId: owner.voucherDefinitionId }
+    : owner.loyaltyRewardId !== undefined
+      ? { loyaltyRewardId: owner.loyaltyRewardId }
       : null;
   if (!selector) throw new Error("Inventory owner is required");
   const balance = await tx.inventoryBalance.findUnique({ where: selector });
@@ -76,9 +76,9 @@ export async function moveInventory(tx: InventoryTx, input: MoveInventoryInput) 
       reservedBefore: balance.reservedQuantity,
       reservedAfter: next.reserved,
       productId: input.productId ?? null,
-      voucherDefinitionId: input.voucherDefinitionId ?? null,
+      loyaltyRewardId: input.loyaltyRewardId ?? null,
       orderId: input.orderId ?? null,
-      memberVoucherId: input.memberVoucherId ?? null,
+      memberRewardId: input.memberRewardId ?? null,
       actorId: input.actorId ?? null,
       reason: input.reason,
       eventRef: input.eventRef,
@@ -98,7 +98,7 @@ export async function createInventoryBalance(
       merchantId: owner.merchantId,
       ownerType: owner.ownerType,
       productId: owner.productId ?? null,
-      voucherDefinitionId: owner.voucherDefinitionId ?? null,
+      loyaltyRewardId: owner.loyaltyRewardId ?? null,
     },
   });
   if (initialQuantity > 0) {
@@ -107,7 +107,7 @@ export async function createInventoryBalance(
       movementType: "INITIAL_STOCK",
       quantity: initialQuantity,
       reason: "Initial stock",
-      eventRef: `initial-stock-${owner.productId ?? `voucher-${owner.voucherDefinitionId}`}`,
+      eventRef: `initial-stock-${owner.productId ?? `reward-${owner.loyaltyRewardId}`}`,
       actorId,
     });
   }

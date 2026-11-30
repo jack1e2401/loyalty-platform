@@ -101,12 +101,19 @@ enum PointTransactionSource {
   CHALLENGE_REFUND
 }
 
-enum VoucherType {
+enum IdempotencyScope {
+  ORDER_CREATE
+  REWARD_REDEEM
+  GAME_PLAY
+  GAME_TURN_EXCHANGE
+}
+
+enum LoyaltyRewardType {
   DISCOUNT
   REWARD
 }
 
-enum MemberVoucherStatus {
+enum MemberRewardStatus {
   AVAILABLE
   PENDING_FULFILLMENT
   USED
@@ -158,15 +165,14 @@ model User {
   merchant                         Merchant?                  @relation("MerchantOwner")
   memberships                      MerchantMembership[]       @relation("MemberMemberships")
   orders                           Order[]                    @relation("MemberOrders")
-  fulfilledRewards                 MemberVoucher[]            @relation("RewardFulfiller")
-  cancelledRewards                 MemberVoucher[]            @relation("RewardCanceller")
-  refundsRequested                 RefundOrder[]              @relation("RefundRequester")
+  fulfilledRewards                 MemberReward[]             @relation("RewardFulfiller")
+  cancelledRewards                 MemberReward[]             @relation("RewardCanceller")
+  refundsRequested                 RefundTransaction[]        @relation("RefundRequester")
   publishedLoyaltyPolicies         LoyaltyPolicyVersion[]     @relation("LoyaltyPolicyPublisher")
   inventoryMovements               InventoryMovement[]        @relation("InventoryMovementActor")
   refundRequestsAsMember           RefundRequest[]            @relation("RefundMember")
   refundRequestsAsMerchantReviewer RefundRequest[]            @relation("RefundMerchantReviewer")
   refreshSessions                  RefreshSession[]
-  orderRequests                    OrderRequest[]
   branchAssignments                BranchAssignment[]
 }
 
@@ -185,6 +191,25 @@ model RefreshSession {
 
   @@index([userId, revokedAt, expiresAt])
   @@index([familyId, revokedAt])
+}
+
+model IdempotencyRecord {
+  id              Int              @id @default(autoincrement())
+  scope           IdempotencyScope
+  merchantId      Int              @default(0)
+  actorId         Int
+  route           String?          @db.VarChar(191)
+  idempotencyKey  String           @db.VarChar(128)
+  requestHash     String           @db.Char(64)
+  resourceType    String           @db.VarChar(64)
+  resourceId      Int
+  responsePayload Json?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([scope, merchantId, actorId, idempotencyKey])
+  @@index([actorId, createdAt])
+  @@index([resourceType, resourceId])
 }
 
 enum EventStatus {
@@ -209,7 +234,7 @@ model Merchant {
   memberships        MerchantMembership[]
   tiers              LoyaltyTier[]
   loyaltyRule        LoyaltyRule?
-  voucherDefinitions VoucherDefinition[]
+  loyaltyRewards     LoyaltyReward[]
   policyVersions     LoyaltyPolicyVersion[]
   tierResetRuns      TierResetRun[]
   inventoryBalances  InventoryBalance[]
@@ -219,23 +244,22 @@ model Merchant {
   events             MerchantEvent[]
   challenges         Challenge[]
   refundRequests     RefundRequest[]
-  orderRequests      OrderRequest[]
 }
 
 model Branch {
-  id                Int                @id @default(autoincrement())
-  merchantId        Int
-  name              String             @db.VarChar(100)
-  code              String             @unique @db.VarChar(50)
-  address           String             @db.VarChar(255)
-  phone             String?            @db.VarChar(20)
-  status            BranchStatus       @default(ACTIVE)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  merchant          Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
-  staffAssignments  BranchAssignment[]
-  orders            Order[]
-  fulfilledVouchers MemberVoucher[]    @relation("VoucherFulfilledBranch")
+  id               Int                @id @default(autoincrement())
+  merchantId       Int
+  name             String             @db.VarChar(100)
+  code             String             @unique @db.VarChar(50)
+  address          String             @db.VarChar(255)
+  phone            String?            @db.VarChar(20)
+  status           BranchStatus       @default(ACTIVE)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  merchant         Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  staffAssignments BranchAssignment[]
+  orders           Order[]
+  fulfilledRewards MemberReward[]     @relation("RewardFulfilledBranch")
 
   @@index([merchantId, status])
 }
@@ -285,12 +309,12 @@ model Product {
   updatedAt                DateTime            @updatedAt
   merchant                 Merchant            @relation(fields: [merchantId], references: [id])
   category                 ProductCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  images                   ProductImage[]
-  orderItems               OrderItem[]
-  rewardVoucherDefinitions VoucherDefinition[]
-  rewardVoucherSnapshots   MemberVoucher[]     @relation("RewardProductSnapshot")
-  inventoryBalance         InventoryBalance?
-  inventoryMovements       InventoryMovement[] @relation("ProductInventoryMovements")
+  images             ProductImage[]
+  orderItems         OrderItem[]
+  rewardDefinitions  LoyaltyReward[]
+  rewardSnapshots    MemberReward[]      @relation("RewardProductSnapshot")
+  inventoryBalance   InventoryBalance?
+  inventoryMovements InventoryMovement[] @relation("ProductInventoryMovements")
 
   @@unique([merchantId, sku])
   @@index([merchantId, status])
@@ -345,7 +369,7 @@ model Order {
   subtotal               Decimal                  @db.Decimal(15, 0)
   discountAmount         Decimal                  @default(0) @db.Decimal(15, 0)
   total                  Decimal                  @db.Decimal(15, 0)
-  voucherId              Int?
+  memberRewardId         Int?
   earnedPointsExact      Decimal?                 @db.Decimal(38, 12)
   loyaltySnapshot        Json?
   loyaltyPolicyVersionId Int?
@@ -358,22 +382,21 @@ model Order {
   merchant               Merchant                 @relation(fields: [merchantId], references: [id])
   branch                 Branch?                  @relation(fields: [branchId], references: [id], onDelete: SetNull)
   member                 User                     @relation("MemberOrders", fields: [memberId], references: [id])
-  voucher                MemberVoucher?           @relation("AppliedVoucher", fields: [voucherId], references: [id])
+  appliedReward          MemberReward?            @relation("AppliedReward", fields: [memberRewardId], references: [id])
   items                  OrderItem[]
   pointTransactions      PointTransaction[]
-  voucherReservation     Reservation?
-  refund                 RefundOrder?
-  activities             MemberActivity[]
+  rewardReservation      OrderRewardReservation?
+  refund                 RefundTransaction?
+  activities             EngagementActivity[]
   loyaltyPolicyVersion   LoyaltyPolicyVersion?    @relation(fields: [loyaltyPolicyVersionId], references: [id], onDelete: Restrict)
   inventoryMovements     InventoryMovement[]
   refundRequest          RefundRequest?
-  request                OrderRequest?
 
   @@index([merchantId, status])
   @@index([merchantId, status, paidAt])
   @@index([merchantId, memberId, status])
   @@index([memberId, createdAt])
-  @@index([voucherId])
+  @@index([memberRewardId])
   @@index([merchantId, status, stockReservedUntil])
   @@index([loyaltyPolicyVersionId])
   @@index([branchId])
@@ -394,38 +417,22 @@ model OrderItem {
   @@index([productId])
 }
 
-model OrderRequest {
-  id             Int      @id @default(autoincrement())
-  merchantId     Int
-  memberId       Int
-  idempotencyKey String   @db.VarChar(128)
-  payloadHash    String   @db.Char(64)
-  orderId        Int      @unique
-  createdAt      DateTime @default(now())
-  merchant       Merchant @relation(fields: [merchantId], references: [id], onDelete: Restrict)
-  member         User     @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  order          Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
-
-  @@unique([merchantId, memberId, idempotencyKey])
-  @@index([memberId, createdAt])
-}
-
 model MerchantMembership {
-  id                    Int                 @id @default(autoincrement())
+  id                    Int                    @id @default(autoincrement())
   merchantId            Int
   memberId              Int
   tierId                Int?
-  qualificationProgress Decimal             @default(0) @db.Decimal(38, 12)
+  qualificationProgress Decimal                @default(0) @db.Decimal(38, 12)
   lastResetCycleYear    Int?
-  lastResetAt           DateTime?           @db.DateTime(3)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-  merchant              Merchant            @relation(fields: [merchantId], references: [id])
-  member                User                @relation("MemberMemberships", fields: [memberId], references: [id])
-  tier                  LoyaltyTier?        @relation(fields: [tierId], references: [id])
+  lastResetAt           DateTime?              @db.DateTime(3)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  merchant              Merchant               @relation(fields: [merchantId], references: [id])
+  member                User                   @relation("MemberMemberships", fields: [memberId], references: [id])
+  tier                  LoyaltyTier?           @relation(fields: [tierId], references: [id])
   wallet                LoyaltyWallet?
-  vouchers              MemberVoucher[]
-  activities            MemberActivity[]
+  rewards               MemberReward[]
+  activities            EngagementActivity[]
   challengeProgress     ChallengeProgress[]
 
   @@unique([memberId, merchantId])
@@ -538,40 +545,24 @@ model PointTransaction {
   source            PointTransactionSource @default(LEGACY_BACKFILL)
   actorId           Int?
   orderId           Int?
-  memberVoucherId   Int?
+  memberRewardId    Int?
   createdAt         DateTime               @default(now())
   wallet            LoyaltyWallet          @relation(fields: [walletId], references: [id])
   order             Order?                 @relation(fields: [orderId], references: [id])
   challengeGrant    ChallengeRewardGrant?  @relation("ChallengeGrantEarn")
   challengeReversal ChallengeRewardGrant?  @relation("ChallengeGrantReversal")
-  memberVoucher     MemberVoucher?         @relation(fields: [memberVoucherId], references: [id])
+  memberReward      MemberReward?          @relation(fields: [memberRewardId], references: [id])
 
   @@index([walletId, createdAt])
   @@index([orderId])
-  @@index([memberVoucherId])
+  @@index([memberRewardId])
   @@index([actorId])
 }
 
-model RedemptionIdempotency {
-  id             Int      @id @default(autoincrement())
-  memberId       Int
-  route          String   @db.VarChar(191)
-  idempotencyKey String   @db.VarChar(128)
-  requestHash    String   @db.VarChar(64)
-  definitionId   Int
-  voucherId      Int
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@unique([memberId, route, idempotencyKey])
-  @@index([memberId])
-  @@index([voucherId])
-}
-
-model VoucherDefinition {
+model LoyaltyReward {
   id                 Int                 @id @default(autoincrement())
   merchantId         Int
-  type               VoucherType
+  type               LoyaltyRewardType
   title              String              @db.VarChar(191)
   pointsCost         Int
   discountAmount     Decimal?            @db.Decimal(15, 0)
@@ -582,118 +573,119 @@ model VoucherDefinition {
   updatedAt          DateTime            @updatedAt
   merchant           Merchant            @relation(fields: [merchantId], references: [id])
   rewardProduct      Product?            @relation(fields: [rewardProductId], references: [id], onDelete: Restrict)
-  memberVouchers     MemberVoucher[]
+  memberRewards      MemberReward[]
   inventoryBalance   InventoryBalance?
-  inventoryMovements InventoryMovement[] @relation("VoucherInventoryMovements")
+  inventoryMovements InventoryMovement[] @relation("RewardInventoryMovements")
 
   @@index([merchantId, type, isActive])
   @@index([rewardProductId])
 }
 
-model MemberVoucher {
-  id                        Int                      @id @default(autoincrement())
+model MemberReward {
+  id                        Int                     @id @default(autoincrement())
   membershipId              Int
-  definitionId              Int
-  snapshotType              VoucherType
-  snapshotTitle             String                   @db.VarChar(191)
+  rewardId                  Int
+  snapshotType              LoyaltyRewardType
+  snapshotTitle             String                  @db.VarChar(191)
   snapshotPointsCost        Int
-  snapshotDiscountAmount    Decimal?                 @db.Decimal(15, 0)
-  snapshotRewardDescription String?                  @db.Text
+  snapshotDiscountAmount    Decimal?                @db.Decimal(15, 0)
+  snapshotRewardDescription String?                 @db.Text
   rewardProductIdSnapshot   Int?
-  rewardInventoryReserved   Boolean                  @default(false)
-  status                    MemberVoucherStatus      @default(AVAILABLE)
-  redeemedAt                DateTime                 @default(now())
+  rewardInventoryReserved   Boolean                 @default(false)
+  status                    MemberRewardStatus      @default(AVAILABLE)
+  redeemedAt                DateTime                @default(now())
   usedAt                    DateTime?
   fulfilledAt               DateTime?
   fulfilledById             Int?
   fulfilledAtBranchId       Int?
-  fulfillmentNote           String?                  @db.VarChar(255)
+  fulfillmentNote           String?                 @db.VarChar(255)
   cancelledAt               DateTime?
   cancelledById             Int?
-  cancelReason              String?                  @db.VarChar(255)
-  membership                MerchantMembership       @relation(fields: [membershipId], references: [id])
-  definition                VoucherDefinition        @relation(fields: [definitionId], references: [id])
-  appliedOrders             Order[]                  @relation("AppliedVoucher")
-  activeReservation         Reservation?
+  cancelReason              String?                 @db.VarChar(255)
+  membership                MerchantMembership      @relation(fields: [membershipId], references: [id])
+  reward                    LoyaltyReward           @relation(fields: [rewardId], references: [id])
+  appliedOrders             Order[]                 @relation("AppliedReward")
+  activeReservation         OrderRewardReservation?
   pointTransactions         PointTransaction[]
-  fulfilledBy               User?                    @relation("RewardFulfiller", fields: [fulfilledById], references: [id])
-  fulfilledAtBranch         Branch?                  @relation("VoucherFulfilledBranch", fields: [fulfilledAtBranchId], references: [id], onDelete: SetNull)
-  cancelledBy               User?                    @relation("RewardCanceller", fields: [cancelledById], references: [id])
-  rewardProduct             Product?                 @relation("RewardProductSnapshot", fields: [rewardProductIdSnapshot], references: [id], onDelete: Restrict)
+  fulfilledBy               User?                   @relation("RewardFulfiller", fields: [fulfilledById], references: [id])
+  fulfilledAtBranch         Branch?                 @relation("RewardFulfilledBranch", fields: [fulfilledAtBranchId], references: [id], onDelete: SetNull)
+  cancelledBy               User?                   @relation("RewardCanceller", fields: [cancelledById], references: [id])
+  rewardProduct             Product?                @relation("RewardProductSnapshot", fields: [rewardProductIdSnapshot], references: [id], onDelete: Restrict)
   inventoryMovements        InventoryMovement[]
 
   @@index([membershipId, status])
-  @@index([definitionId])
+  @@index([rewardId])
+  @@index([rewardProductIdSnapshot])
   @@index([fulfilledById])
   @@index([fulfilledAtBranchId])
   @@index([cancelledById])
 }
 
 model InventoryBalance {
-  id                  Int                 @id @default(autoincrement())
-  merchantId          Int
-  ownerType           InventoryOwnerType
-  productId           Int?                @unique
-  voucherDefinitionId Int?                @unique
-  onHandQuantity      Int                 @default(0)
-  reservedQuantity    Int                 @default(0)
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
-  merchant            Merchant            @relation(fields: [merchantId], references: [id], onDelete: Restrict)
-  product             Product?            @relation(fields: [productId], references: [id], onDelete: Restrict)
-  voucherDefinition   VoucherDefinition?  @relation(fields: [voucherDefinitionId], references: [id], onDelete: Restrict)
-  movements           InventoryMovement[]
+  id               Int                 @id @default(autoincrement())
+  merchantId       Int
+  ownerType        InventoryOwnerType
+  productId        Int?                @unique
+  loyaltyRewardId  Int?                @unique
+  onHandQuantity   Int                 @default(0)
+  reservedQuantity Int                 @default(0)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  merchant         Merchant            @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  product          Product?            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  loyaltyReward    LoyaltyReward?      @relation(fields: [loyaltyRewardId], references: [id], onDelete: Restrict)
+  movements        InventoryMovement[]
 
   @@index([merchantId, ownerType])
 }
 
 model InventoryMovement {
-  id                  Int                   @id @default(autoincrement())
-  balanceId           Int
-  merchantId          Int
-  ownerType           InventoryOwnerType
-  movementType        InventoryMovementType
-  quantityDelta       Int
-  onHandBefore        Int
-  onHandAfter         Int
-  reservedBefore      Int
-  reservedAfter       Int
-  productId           Int?
-  voucherDefinitionId Int?
-  orderId             Int?
-  memberVoucherId     Int?
-  actorId             Int?
-  reason              String                @db.VarChar(255)
-  eventRef            String                @unique @db.VarChar(191)
-  requestKey          String?               @db.VarChar(128)
-  createdAt           DateTime              @default(now())
-  balance             InventoryBalance      @relation(fields: [balanceId], references: [id], onDelete: Restrict)
-  merchant            Merchant              @relation(fields: [merchantId], references: [id], onDelete: Restrict)
-  product             Product?              @relation("ProductInventoryMovements", fields: [productId], references: [id], onDelete: Restrict)
-  voucherDefinition   VoucherDefinition?    @relation("VoucherInventoryMovements", fields: [voucherDefinitionId], references: [id], onDelete: Restrict)
-  order               Order?                @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  memberVoucher       MemberVoucher?        @relation(fields: [memberVoucherId], references: [id], onDelete: Restrict)
-  actor               User?                 @relation("InventoryMovementActor", fields: [actorId], references: [id], onDelete: SetNull)
+  id              Int                   @id @default(autoincrement())
+  balanceId       Int
+  merchantId      Int
+  ownerType       InventoryOwnerType
+  movementType    InventoryMovementType
+  quantityDelta   Int
+  onHandBefore    Int
+  onHandAfter     Int
+  reservedBefore  Int
+  reservedAfter   Int
+  productId       Int?
+  loyaltyRewardId Int?
+  orderId         Int?
+  memberRewardId  Int?
+  actorId         Int?
+  reason          String                @db.VarChar(255)
+  eventRef        String                @unique @db.VarChar(191)
+  requestKey      String?               @db.VarChar(128)
+  createdAt       DateTime              @default(now())
+  balance         InventoryBalance      @relation(fields: [balanceId], references: [id], onDelete: Restrict)
+  merchant        Merchant              @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  product         Product?              @relation("ProductInventoryMovements", fields: [productId], references: [id], onDelete: Restrict)
+  loyaltyReward   LoyaltyReward?        @relation("RewardInventoryMovements", fields: [loyaltyRewardId], references: [id], onDelete: Restrict)
+  order           Order?                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  memberReward    MemberReward?         @relation(fields: [memberRewardId], references: [id], onDelete: Restrict)
+  actor           User?                 @relation("InventoryMovementActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@unique([merchantId, requestKey])
   @@index([merchantId, createdAt])
   @@index([productId, createdAt])
-  @@index([voucherDefinitionId, createdAt])
+  @@index([loyaltyRewardId, createdAt])
   @@index([orderId])
-  @@index([memberVoucherId])
+  @@index([memberRewardId])
   @@index([actorId])
 }
 
-model Reservation {
-  id        Int           @id @default(autoincrement())
-  voucherId Int           @unique
-  orderId   Int           @unique
-  createdAt DateTime      @default(now())
-  voucher   MemberVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
-  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+model OrderRewardReservation {
+  id             Int          @id @default(autoincrement())
+  memberRewardId Int          @unique
+  orderId        Int          @unique
+  createdAt      DateTime     @default(now())
+  memberReward   MemberReward @relation(fields: [memberRewardId], references: [id], onDelete: Cascade)
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
 }
 
-model RefundOrder {
+model RefundTransaction {
   id                Int          @id @default(autoincrement())
   orderId           Int          @unique
   status            RefundStatus @default(PENDING_PROVIDER)
@@ -722,7 +714,7 @@ enum ChallengeStatus {
   ARCHIVED
 }
 
-enum MemberActivityType {
+enum EngagementActivityType {
   ORDER_PAID
   DAILY_CHECKIN
   ORDER_REFUNDED
@@ -776,10 +768,10 @@ model Challenge {
   @@index([merchantId, type])
 }
 
-model MemberActivity {
+model EngagementActivity {
   id           Int                      @id @default(autoincrement())
   membershipId Int
-  type         MemberActivityType
+  type         EngagementActivityType
   eventKey     String                   @unique @db.VarChar(191)
   orderId      Int?
   amountVnd    Decimal?                 @db.Decimal(15, 0)
@@ -819,8 +811,8 @@ model ChallengeProgressEntry {
   activityId Int
   deltaValue Decimal           @db.Decimal(15, 0)
   createdAt  DateTime          @default(now())
-  progress   ChallengeProgress @relation(fields: [progressId], references: [id], onDelete: Restrict)
-  activity   MemberActivity    @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  progress   ChallengeProgress  @relation(fields: [progressId], references: [id], onDelete: Restrict)
+  activity   EngagementActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
 
   @@unique([progressId, activityId])
   @@index([activityId])

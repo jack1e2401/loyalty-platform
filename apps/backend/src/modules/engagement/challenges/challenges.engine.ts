@@ -1,8 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import type { Prisma as PrismaTypes } from "../../../generated/prisma/client.js";
-import { exactPoints } from "../program/loyalty.balance.js";
-import { points, selectQualifiedTier } from "../program/loyalty.calculation.js";
-import { isQualificationContributionInCurrentCycle } from "../program/loyalty.cycle.js";
+import { exactPoints } from "../../loyalty/program/loyalty.balance.js";
+import { reverseRewardPoints } from "../../loyalty/program/loyalty.points.service.js";
 import { lockChallenge, recordChallengeProgress, reserveChallengeSlots } from "./challenges.rewards.js";
 
 /** Runs inside completePaidOrder's transaction; never opens a nested transaction. */
@@ -21,7 +20,7 @@ export async function processPaidOrderChallenges(
     create: { memberId: order.memberId, merchantId: order.merchantId }, update: {},
     select: { id: true },
   })).id;
-  const activity = await tx.memberActivity.create({ data: {
+  const activity = await tx.engagementActivity.create({ data: {
     membershipId, type: "ORDER_PAID", eventKey: `order-paid-${order.id}`,
     orderId: order.id, amountVnd: order.total, occurredAt,
   } });
@@ -37,10 +36,10 @@ export function decimalText(value: Prisma.Decimal): string { return exactPoints(
 
 /** Reverses only challenge progress that this order previously contributed. */
 export async function reverseOrderChallenges(tx: PrismaTypes.TransactionClient, orderId: number, actorId: number): Promise<number> {
-  const paidActivity = await tx.memberActivity.findUnique({ where: { eventKey: `order-paid-${orderId}` } });
+  const paidActivity = await tx.engagementActivity.findUnique({ where: { eventKey: `order-paid-${orderId}` } });
   if (!paidActivity) return 0;
   const impacts = await tx.challengeProgressEntry.findMany({ where: { activityId: paidActivity.id, deltaValue: { gt: 0 } }, orderBy: { id: "asc" }, include: { progress: { include: { challenge: true, grants: { where: { status: "GRANTED" }, orderBy: { cycle: "desc" }, take: 1, include: { earnTransaction: { select: { walletId: true } } } } } } } });
-  const activity = await tx.memberActivity.create({ data: { membershipId: paidActivity.membershipId, type: "ORDER_REFUNDED", eventKey: `order-refunded-${orderId}`, orderId, occurredAt: new Date() } });
+  const activity = await tx.engagementActivity.create({ data: { membershipId: paidActivity.membershipId, type: "ORDER_REFUNDED", eventKey: `order-refunded-${orderId}`, orderId, occurredAt: new Date() } });
   let reversals = 0;
   for (const impact of impacts) {
     const progress = impact.progress; const challenge = progress.challenge; const after = progress.currentValue.minus(impact.deltaValue);
@@ -48,29 +47,19 @@ export async function reverseOrderChallenges(tx: PrismaTypes.TransactionClient, 
     if (after.greaterThanOrEqualTo(challenge.targetValue)) { await tx.challengeProgress.update({ where: { id: progress.id }, data: { currentValue: after } }); continue; }
     const grant = progress.grants[0];
     if (grant) {
-      const [membership, rule, tiers] = await Promise.all([
-        tx.merchantMembership.findUniqueOrThrow({ where: { id: progress.membershipId } }),
-        tx.loyaltyRule.findUnique({ where: { merchantId: challenge.merchantId } }),
-        tx.loyaltyTier.findMany({ where: { merchantId: challenge.merchantId, isActive: true }, orderBy: { sortOrder: "asc" } }),
-      ]);
-      const inCurrentCycle = isQualificationContributionInCurrentCycle(grant.grantedAt, membership.lastResetAt);
-      if (inCurrentCycle) {
-        const wallet = await tx.loyaltyWallet.update({
-          where: { id: grant.earnTransaction.walletId },
-          data: {
-            exactBalance: { decrement: grant.pointsGranted },
-            netLifetimeEarned: { decrement: grant.pointsGranted },
-          },
-        });
-        const txRow = await tx.pointTransaction.create({ data: { walletId: wallet.id, type: "EARN_REVERSAL", source: "CHALLENGE_REFUND", delta: grant.pointsGranted.negated(), balanceAfter: wallet.exactBalance, reason: `Challenge reward reversal for refunded order #${orderId}`, eventRef: `challenge-refund-${grant.id}`, actorId } });
-        await tx.challengeRewardGrant.update({ where: { id: grant.id }, data: { status: "REVERSED", reversalTransactionId: txRow.id, reversedAt: new Date() } });
+      const reversal = await reverseRewardPoints(tx, {
+        membershipId: progress.membershipId,
+        walletId: grant.earnTransaction.walletId,
+        amount: grant.pointsGranted,
+        source: "CHALLENGE_REFUND",
+        reason: `Challenge reward reversal for refunded order #${orderId}`,
+        eventRef: `challenge-refund-${grant.id}`,
+        grantedAt: grant.grantedAt,
+        actorId,
+      });
+      if (reversal.reversed && reversal.transaction) {
+        await tx.challengeRewardGrant.update({ where: { id: grant.id }, data: { status: "REVERSED", reversalTransactionId: reversal.transaction.id, reversedAt: new Date() } });
         await tx.challenge.update({ where: { id: challenge.id }, data: { budgetSpent: { decrement: grant.pointsGranted } } });
-        const mode = rule?.qualificationMode ?? "POINTS";
-        const rawProgress = mode === "POINTS" ? points(membership.qualificationProgress).minus(grant.pointsGranted) : points(membership.qualificationProgress);
-        const qualificationProgress = rawProgress.isNegative() ? points("0") : rawProgress;
-        const level = selectQualifiedTier(qualificationProgress, tiers, mode);
-        const tier = tiers.find((item) => item.level === level);
-        await tx.merchantMembership.update({ where: { id: progress.membershipId }, data: { tierId: tier?.id ?? null, qualificationProgress } });
       }
       reversals += 1;
     }

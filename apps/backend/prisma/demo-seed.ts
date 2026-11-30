@@ -279,10 +279,10 @@ async function main(): Promise<void> {
     ];
     const vouchers = new Map<string, { id: number; type: "DISCOUNT" | "REWARD"; title: string; pointsCost: number; discountAmount: Prisma.Decimal | null; rewardDescription: string | null; rewardProductId: number | null }>();
     for (const voucher of voucherSpecs) {
-      const existing = await tx.voucherDefinition.findFirst({ where: { merchantId: merchant.id, title: voucher.title }, select: { id: true } });
+      const existing = await tx.loyaltyReward.findFirst({ where: { merchantId: merchant.id, title: voucher.title }, select: { id: true } });
       const row = existing
-        ? await tx.voucherDefinition.update({ where: { id: existing.id }, data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } })
-        : await tx.voucherDefinition.create({ data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } });
+        ? await tx.loyaltyReward.update({ where: { id: existing.id }, data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } })
+        : await tx.loyaltyReward.create({ data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } });
       vouchers.set(row.title, row);
     }
 
@@ -568,15 +568,15 @@ async function main(): Promise<void> {
       cancellationReason?: string;
     }) => {
       const def = vouchers.get(input.definitionTitle)!;
-      const existing = await tx.memberVoucher.findFirst({
-        where: { membershipId: input.membershipId, definitionId: def.id, status: input.status },
+      const existing = await tx.memberReward.findFirst({
+        where: { membershipId: input.membershipId, rewardId: def.id, status: input.status },
         select: { id: true },
       });
       if (existing) return existing;
-      return tx.memberVoucher.create({
+      return tx.memberReward.create({
         data: {
           membershipId: input.membershipId,
-          definitionId: def.id,
+          rewardId: def.id,
           snapshotType: def.type,
           snapshotTitle: def.title,
           snapshotPointsCost: def.pointsCost,
@@ -676,7 +676,7 @@ async function main(): Promise<void> {
         eventRef: discountRef,
         source: "MEMBER_REDEMPTION",
         actorId: silver.id,
-        memberVoucherId: memberVoucher.id,
+        memberRewardId: memberVoucher.id,
       },
       update: {},
     });

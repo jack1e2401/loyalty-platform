@@ -17,7 +17,7 @@ function movementKind(kind: InventoryItemKind, direction: "in" | "out", returnTo
 
 function ownerFor(kind: InventoryItemKind, merchantId: number, id: number) {
   return kind === "DISCOUNT_VOUCHER"
-    ? { merchantId, ownerType: kind as InventoryOwnerType, voucherDefinitionId: id }
+    ? { merchantId, ownerType: kind as InventoryOwnerType, loyaltyRewardId: id }
     : { merchantId, ownerType: kind as InventoryOwnerType, productId: id };
 }
 
@@ -27,8 +27,8 @@ export const inventoryRepository = {
     const balance = await prisma.inventoryBalance.findFirst({ where: { ...owner } });
     if (!balance) {
       if (kind !== "DISCOUNT_VOUCHER") return null;
-      const voucher = await prisma.voucherDefinition.findFirst({ where: { id, merchantId, type: "DISCOUNT" }, select: { id: true } });
-      return voucher ? { inventory: null, movements: [], requiresInitialization: true } : null;
+      const reward = await prisma.loyaltyReward.findFirst({ where: { id, merchantId, type: "DISCOUNT" }, select: { id: true } });
+      return reward ? { inventory: null, movements: [], requiresInitialization: true } : null;
     }
 
     const page = query?.page ?? 1;
@@ -72,7 +72,7 @@ export const inventoryRepository = {
         reservedBefore: movement.reservedBefore,
         reservedAfter: movement.reservedAfter,
         orderId: movement.orderId,
-        memberVoucherId: movement.memberVoucherId,
+        memberRewardId: movement.memberRewardId,
         reason: movement.reason,
         actorId: movement.actorId,
         actorEmail: movement.actor?.email ?? null,
@@ -106,7 +106,7 @@ export const inventoryRepository = {
       if (existingRequest) {
         const requestedDelta = input.direction === "in" ? input.quantity : -input.quantity;
         const sameOwner = input.kind === "DISCOUNT_VOUCHER"
-          ? existingRequest.voucherDefinitionId === input.id
+          ? existingRequest.loyaltyRewardId === input.id
           : existingRequest.productId === input.id;
         if (!sameOwner || existingRequest.movementType !== type || existingRequest.quantityDelta !== requestedDelta || existingRequest.reason !== input.reason) {
           throw new HttpError(409, "IDEMPOTENCY_KEY_CONFLICT");
@@ -117,7 +117,7 @@ export const inventoryRepository = {
 
       const owner = ownerFor(input.kind, input.merchantId, input.id);
       const modelOwner = input.kind === "DISCOUNT_VOUCHER"
-        ? await tx.voucherDefinition.findFirst({ where: { id: input.id, merchantId: input.merchantId, type: "DISCOUNT" }, select: { id: true } })
+        ? await tx.loyaltyReward.findFirst({ where: { id: input.id, merchantId: input.merchantId, type: "DISCOUNT" }, select: { id: true } })
         : await tx.product.findFirst({
             where: { id: input.id, merchantId: input.merchantId, kind: input.kind === "REWARD_PRODUCT" ? "REWARD" : "SALE" },
             select: { id: true },
@@ -162,7 +162,7 @@ export const inventoryRepository = {
 };
 
 async function reserveLegacyRewardClaims(tx: Prisma.TransactionClient, input: { merchantId: number; productId: number; actorId: number }) {
-  const pending = await tx.memberVoucher.findMany({
+  const pending = await tx.memberReward.findMany({
     where: {
       membership: { merchantId: input.merchantId },
       rewardProductIdSnapshot: input.productId,
@@ -187,10 +187,10 @@ async function reserveLegacyRewardClaims(tx: Prisma.TransactionClient, input: { 
       quantity: 1,
       reason: `Reserved for legacy reward claim #${claim.id}`,
       eventRef: `legacy-reward-reserve-${claim.id}`,
-      memberVoucherId: claim.id,
+      memberRewardId: claim.id,
       actorId: input.actorId,
     });
-    await tx.memberVoucher.updateMany({
+    await tx.memberReward.updateMany({
       where: { id: claim.id, rewardInventoryReserved: false, status: "PENDING_FULFILLMENT" },
       data: { rewardInventoryReserved: true },
     });

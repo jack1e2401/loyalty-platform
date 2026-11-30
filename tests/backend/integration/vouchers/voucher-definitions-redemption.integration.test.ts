@@ -62,19 +62,19 @@ after(async () => {
   await prisma.inventoryMovement.deleteMany({ where: { merchantId: { in: merchantIds } } });
   const memberships = await prisma.merchantMembership.findMany({ where: { memberId: { in: fixtureIds } }, select: { id: true } });
   const membershipIds = memberships.map((item) => item.id);
-  await prisma.memberActivity.deleteMany({ where: { membershipId: { in: membershipIds } } });
+  await prisma.engagementActivity.deleteMany({ where: { membershipId: { in: membershipIds } } });
   const wallets = await prisma.loyaltyWallet.findMany({ where: { membershipId: { in: membershipIds } }, select: { id: true } });
   const walletIds = wallets.map((item) => item.id);
   await prisma.pointTransaction.deleteMany({ where: { walletId: { in: walletIds } } });
   await prisma.orderItem.deleteMany({ where: { order: { memberId: { in: fixtureIds } } } });
-  await prisma.orderRequest.deleteMany({ where: { order: { memberId: { in: fixtureIds } } } });
-  await prisma.reservation.deleteMany({ where: { order: { memberId: { in: fixtureIds } } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { actorId: { in: fixtureIds } } });
+  await prisma.orderRewardReservation.deleteMany({ where: { order: { memberId: { in: fixtureIds } } } });
   await prisma.order.deleteMany({ where: { memberId: { in: fixtureIds } } });
-  await prisma.memberVoucher.deleteMany({ where: { membershipId: { in: membershipIds } } });
+  await prisma.memberReward.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.merchantMembership.deleteMany({ where: { id: { in: membershipIds } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: { in: merchantIds } } });
-  await prisma.voucherDefinition.deleteMany({ where: { merchantId: { in: merchantIds } } });
+  await prisma.loyaltyReward.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.product.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.loyaltyTier.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.loyaltyRule.deleteMany({ where: { merchantId: { in: merchantIds } } });
@@ -214,7 +214,7 @@ test("discount snapshot is reserved once and used only on a committed pay", asyn
   assert.equal(discountDefinition.response.status, 201);
   const membership = await prisma.merchantMembership.findUniqueOrThrow({ where: { memberId_merchantId: { memberId, merchantId: merchantAId } }, include: { wallet: true } });
   const wallet = await prisma.loyaltyWallet.update({ where: { id: membership.wallet!.id }, data: { exactBalance: 2 } });
-  const discountVoucher = await prisma.memberVoucher.create({ data: { membershipId: membership.id, definitionId: discountDefinition.json.definition.id, snapshotType: "DISCOUNT", snapshotTitle: "Giảm 20k", snapshotPointsCost: 1, snapshotDiscountAmount: "20000", snapshotRewardDescription: null } });
+  const discountVoucher = await prisma.memberReward.create({ data: { membershipId: membership.id, rewardId: discountDefinition.json.definition.id, snapshotType: "DISCOUNT", snapshotTitle: "Giảm 20k", snapshotPointsCost: 1, snapshotDiscountAmount: "20000", snapshotRewardDescription: null } });
 
   const orderResponse = await request("/api/orders", "POST", memberToken, { productId: productAId, quantity: 1, voucherId: discountVoucher.id });
   assert.equal(orderResponse.response.status, 201);
@@ -230,7 +230,7 @@ test("discount snapshot is reserved once and used only on a committed pay", asyn
   assert.equal(successfulPay.response.status, 200);
   assert.equal(successfulPay.json.order.total, "180000");
 
-  const usedVoucher = await prisma.memberVoucher.findUniqueOrThrow({ where: { id: discountVoucher.id } });
+  const usedVoucher = await prisma.memberReward.findUniqueOrThrow({ where: { id: discountVoucher.id } });
   assert.equal(usedVoucher.status, "USED");
   assert.ok(usedVoucher.usedAt);
 });

@@ -46,11 +46,11 @@ after(async () => {
   const memberships = await prisma.merchantMembership.findMany({ where: { memberId: { in: fixtureIds } }, select: { id: true } });
   const membershipIds = memberships.map((item) => item.id);
   await prisma.pointTransaction.deleteMany({ where: { wallet: { membershipId: { in: membershipIds } } } });
-  await prisma.memberVoucher.deleteMany({ where: { membershipId: { in: membershipIds } } });
+  await prisma.memberReward.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membershipId: { in: membershipIds } } });
   await prisma.merchantMembership.deleteMany({ where: { id: { in: membershipIds } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: { in: merchantIds } } });
-  await prisma.voucherDefinition.deleteMany({ where: { merchantId: { in: merchantIds } } });
+  await prisma.loyaltyReward.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.product.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.merchant.deleteMany({ where: { id: { in: merchantIds } } });
   await prisma.user.deleteMany({ where: { id: { in: fixtureIds } } });
@@ -116,7 +116,7 @@ test("reward fulfillment cancellation: success refunds exact integer points and 
   assert.equal(wallet.pointDebt, "0");
   assert.equal(wallet.netLifetimeEarned, "300");
 
-  const dbVoucher = await prisma.memberVoucher.findUniqueOrThrow({
+  const dbVoucher = await prisma.memberReward.findUniqueOrThrow({
     where: { id: voucherId },
   });
   assert.equal(dbVoucher.status, "CANCELLED");
@@ -124,7 +124,7 @@ test("reward fulfillment cancellation: success refunds exact integer points and 
   assert.equal(dbVoucher.cancelReason, "Item damaged during preparation");
 
   const ledger = await prisma.pointTransaction.findFirstOrThrow({
-    where: { memberVoucherId: voucherId, type: "REDEMPTION_REVERSAL" },
+    where: { memberRewardId: voucherId, type: "REDEMPTION_REVERSAL" },
   });
   assert.equal(ledger.delta.toString(), "150");
   assert.equal(ledger.balanceAfter.toString(), "300");
@@ -145,10 +145,10 @@ test("reward cancellation: debt recovery pays down pointDebt before available po
   });
   assert.equal(def.response.status, 201);
 
-  const voucher = await prisma.memberVoucher.create({
+  const voucher = await prisma.memberReward.create({
     data: {
       membershipId: membership.id,
-      definitionId: def.json.definition.id,
+      rewardId: def.json.definition.id,
       snapshotType: "REWARD",
       snapshotTitle: "Quà nợ",
       snapshotPointsCost: 100,

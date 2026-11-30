@@ -49,7 +49,7 @@ after(async () => {
   const memberIds = users.filter((user) => user.id !== undefined).map((user) => user.id);
   const memberships = await prisma.merchantMembership.findMany({ where: { memberId: { in: memberIds } }, select: { id: true } });
   const membershipIds = memberships.map((membership) => membership.id);
-  await prisma.memberActivity.deleteMany({ where: { membershipId: { in: membershipIds } } });
+  await prisma.engagementActivity.deleteMany({ where: { membershipId: { in: membershipIds } } });
   const wallets = await prisma.loyaltyWallet.findMany({ where: { membershipId: { in: membershipIds } }, select: { id: true } });
   await prisma.pointTransaction.deleteMany({ where: { walletId: { in: wallets.map((wallet) => wallet.id) } } });
   await prisma.inventoryMovement.deleteMany({ where: { merchantId: merchantAId } });
@@ -57,7 +57,7 @@ after(async () => {
   await prisma.merchantMembership.deleteMany({ where: { id: { in: membershipIds } } });
   const orders = await prisma.order.findMany({ where: { memberId: { in: memberIds } }, select: { id: true } });
   await prisma.orderItem.deleteMany({ where: { orderId: { in: orders.map((order) => order.id) } } });
-  await prisma.orderRequest.deleteMany({ where: { orderId: { in: orders.map((order) => order.id) } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { resourceType: "ORDER", resourceId: { in: orders.map((order) => order.id) } } });
   await prisma.order.deleteMany({ where: { id: { in: orders.map((order) => order.id) } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: merchantAId } });
   await prisma.product.deleteMany({ where: { merchantId: merchantAId } });

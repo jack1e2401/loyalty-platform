@@ -1,4 +1,4 @@
-import type { MemberVoucherStatus, OrderStatus, PointTransactionSource, PointTransactionType, VoucherType } from "../../../generated/prisma/enums.js";
+import type { MemberRewardStatus, OrderStatus, PointTransactionSource, PointTransactionType, LoyaltyRewardType } from "../../../generated/prisma/enums.js";
 import type { TierLevel } from "../../loyalty/program/loyalty.calculation.js";
 import type { OrderDto } from "../../commerce/orders/orders.types.js";
 
@@ -76,8 +76,8 @@ export interface CustomerVoucherItemDto {
   merchantId: number;
   memberId: number;
   title: string;
-  type: VoucherType;
-  status: MemberVoucherStatus;
+  type: LoyaltyRewardType;
+  status: MemberRewardStatus;
   reserved: boolean;
   pointsCost: number;
   discountAmount: string | null;

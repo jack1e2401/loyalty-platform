@@ -1,6 +1,6 @@
-import type { Prisma, RefundOrder } from "../../../generated/prisma/client.js";
+import type { Prisma, RefundTransaction } from "../../../generated/prisma/client.js";
 import { HttpError } from "../../../lib/http-error.js";
-import { reverseOrderChallenges } from "../../loyalty/challenges/challenges.engine.js";
+import { reverseOrderChallenges } from "../../engagement/challenges/challenges.engine.js";
 import { describeWallet } from "../../loyalty/program/loyalty.balance.js";
 import { reverseOrderPoints } from "../../loyalty/program/loyalty.reversal.js";
 import { restoreOrderVoucher } from "../../loyalty/vouchers/vouchers.order.js";
@@ -29,7 +29,7 @@ export async function completeMockRefund(
   if (order.status !== "PAID" || order.refund) throw new HttpError(409, "ORDER_NOT_REFUNDABLE");
 
   const completedAt = new Date();
-  const refund = await tx.refundOrder.create({
+  const refund = await tx.refundTransaction.create({
     data: {
       orderId: order.id,
       status: "COMPLETED",
@@ -42,7 +42,7 @@ export async function completeMockRefund(
   });
 
   await reverseOrderPoints(tx, order, ownerId);
-  await restoreOrderVoucher(tx, order.voucherId);
+  await restoreOrderVoucher(tx, order.memberRewardId);
 
   const challengeReversals = await reverseOrderChallenges(tx, order.id, ownerId);
   const updatedOrder = await tx.order.update({
@@ -55,7 +55,7 @@ export async function completeMockRefund(
 
 function refundResult(
   order: Parameters<typeof toOrderDto>[0],
-  refund: RefundOrder,
+  refund: RefundTransaction,
   walletImpact: RefundResponseDto["walletImpact"],
   challengeReversals: number,
 ): RefundResponseDto & { challengeReversals: number } {

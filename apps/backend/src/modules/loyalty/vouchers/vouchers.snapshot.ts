@@ -1,7 +1,7 @@
-import type { VoucherType } from "../../../generated/prisma/enums.js";
+import type { LoyaltyRewardType } from "../../../generated/prisma/enums.js";
 
 export function snapshotVoucherTerms(definition: {
-  type: VoucherType;
+  type: LoyaltyRewardType;
   title: string;
   pointsCost: number;
   discountAmount: string | null;

@@ -223,7 +223,7 @@ export async function getMerchantCustomerDetail(
   const [rule, configuredTiers, vouchers, orders] = await prisma.$transaction([
     prisma.loyaltyRule.findUnique({ where: { merchantId } }),
     prisma.loyaltyTier.findMany({ where: { merchantId, isActive: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.memberVoucher.findMany({
+    prisma.memberReward.findMany({
       where: { membershipId: membership.id },
       include: { membership: true, activeReservation: true },
       orderBy: [{ redeemedAt: "desc" }, { id: "desc" }],
@@ -244,7 +244,7 @@ export async function getMerchantCustomerDetail(
   const counts = paging ? await Promise.all([
     prisma.order.count({ where: { merchantId, memberId } }),
     prisma.pointTransaction.count({ where: { wallet: { membershipId: membership.id } } }),
-    prisma.memberVoucher.count({ where: { membershipId: membership.id } }),
+    prisma.memberReward.count({ where: { membershipId: membership.id } }),
     prisma.order.groupBy({ by: ["status"], where: { merchantId, memberId }, _count: { _all: true }, _sum: { total: true }, _max: { paidAt: true } }),
   ]) : null;
   const groups = counts?.[3] ?? [];
@@ -319,12 +319,12 @@ export async function getMerchantCustomerDetail(
         source: entry.source,
         actorId: entry.actorId,
         orderId: entry.orderId,
-        memberVoucherId: entry.memberVoucherId,
+        memberVoucherId: entry.memberRewardId,
         createdAt: entry.createdAt.toISOString(),
       })),
       vouchers: vouchers.map((v) => ({
         id: v.id,
-        definitionId: v.definitionId,
+        definitionId: v.rewardId,
         merchantId: v.membership.merchantId,
         memberId: v.membership.memberId,
         title: v.snapshotTitle,

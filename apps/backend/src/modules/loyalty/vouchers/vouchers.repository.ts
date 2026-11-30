@@ -29,6 +29,7 @@ import {
   toRewardItemDto,
   voucherReadRepository,
 } from "./vouchers.read.repository.js";
+import { idempotencyRepository } from "../../platform/idempotency/idempotency.repository.js";
 
 export const vouchersRepository = {
   ...voucherReadRepository,
@@ -54,7 +55,7 @@ export const vouchersRepository = {
                 });
           if (input.type === "REWARD" && !product)
             throw new HttpError(404, "REWARD_PRODUCT_NOT_FOUND");
-          const definition = await tx.voucherDefinition.create({
+          const definition = await tx.loyaltyReward.create({
             data: {
               merchantId,
               type: input.type,
@@ -74,13 +75,13 @@ export const vouchersRepository = {
               {
                 merchantId,
                 ownerType: "DISCOUNT_VOUCHER",
-                voucherDefinitionId: definition.id,
+                loyaltyRewardId: definition.id,
               },
               input.initialQuantity ?? 0,
               actorId,
             );
           }
-          const full = await tx.voucherDefinition.findUniqueOrThrow({
+          const full = await tx.loyaltyReward.findUniqueOrThrow({
             where: { id: definition.id },
             include: definitionInclude,
           });
@@ -95,7 +96,7 @@ export const vouchersRepository = {
     id: number,
     patch: DefinitionPatch,
   ): Promise<DefinitionDto | null> {
-    const updated = await prisma.voucherDefinition.updateMany({
+    const updated = await prisma.loyaltyReward.updateMany({
       where: { id, merchantId },
       data: {
         ...patch,
@@ -110,7 +111,7 @@ export const vouchersRepository = {
       },
     });
     if (!updated.count) return null;
-    const item = await prisma.voucherDefinition.findUnique({
+    const item = await prisma.loyaltyReward.findUnique({
       where: { id },
       include: definitionInclude,
     });
@@ -119,7 +120,7 @@ export const vouchersRepository = {
       item.type === "DISCOUNT"
         ? await prisma.inventoryMovement.aggregate({
             where: {
-              voucherDefinitionId: id,
+              loyaltyRewardId: id,
               merchantId,
               movementType: "VOUCHER_REDEMPTION_OUT",
             },
@@ -140,26 +141,22 @@ export const vouchersRepository = {
     return withTransactionRetry(() =>
       prisma.$transaction(
         async (tx) => {
-          const existingIdempotency = await tx.redemptionIdempotency.findUnique(
+          const existingIdempotency = await idempotencyRepository.findMatching(
             {
-              where: {
-                memberId_route_idempotencyKey: {
-                  memberId,
-                  route,
-                  idempotencyKey,
-                },
-              },
+              scope: "REWARD_REDEEM",
+              merchantId: 0,
+              actorId: memberId,
+              idempotencyKey,
+              requestHash,
             },
+            tx,
           );
           if (existingIdempotency) {
-            if (existingIdempotency.definitionId !== definitionId) {
-              throw new HttpError(409, "IDEMPOTENCY_KEY_CONFLICT");
-            }
-            const existingVoucher = await tx.memberVoucher.findUniqueOrThrow({
-              where: { id: existingIdempotency.voucherId },
+            const existingVoucher = await tx.memberReward.findUniqueOrThrow({
+              where: { id: existingIdempotency.resourceId },
               include: {
                 membership: true,
-                definition: true,
+                reward: true,
                 activeReservation: true,
               },
             });
@@ -172,7 +169,7 @@ export const vouchersRepository = {
             };
           }
 
-          const definition = await tx.voucherDefinition.findFirst({
+          const definition = await tx.loyaltyReward.findFirst({
             where: {
               id: definitionId,
               isActive: true,
@@ -205,10 +202,10 @@ export const vouchersRepository = {
             data: { exactBalance: { decrement: definition.pointsCost } },
           });
           if (!debit.count) throw new HttpError(409, "INSUFFICIENT_POINTS");
-          const voucher = await tx.memberVoucher.create({
+          const voucher = await tx.memberReward.create({
             data: {
               membershipId: membership.id,
-              definitionId: definition.id,
+              rewardId: definition.id,
               status:
                 definition.type === "REWARD"
                   ? "PENDING_FULFILLMENT"
@@ -233,12 +230,12 @@ export const vouchersRepository = {
               await moveInventory(tx, {
                 merchantId: definition.merchantId,
                 ownerType: "DISCOUNT_VOUCHER",
-                voucherDefinitionId: definition.id,
+                loyaltyRewardId: definition.id,
                 movementType: "VOUCHER_REDEMPTION_OUT",
                 quantity: 1,
                 reason: `Issued discount voucher to member #${memberId}`,
                 eventRef: `voucher-redemption-${voucher.id}`,
-                memberVoucherId: voucher.id,
+                memberRewardId: voucher.id,
                 actorId: memberId,
               });
             } else if (definition.rewardProductId !== null) {
@@ -250,7 +247,7 @@ export const vouchersRepository = {
                 quantity: 1,
                 reason: `Reserved for reward claim #${voucher.id}`,
                 eventRef: `reward-reserve-${voucher.id}`,
-                memberVoucherId: voucher.id,
+                memberRewardId: voucher.id,
                 actorId: memberId,
               });
             }
@@ -279,24 +276,27 @@ export const vouchersRepository = {
               eventRef: `redeem-voucher-${voucher.id}`,
               source: "MEMBER_REDEMPTION",
               actorId: memberId,
-              memberVoucherId: voucher.id,
+              memberRewardId: voucher.id,
             },
           });
-          await tx.redemptionIdempotency.create({
-            data: {
-              memberId,
+          await idempotencyRepository.create(
+            {
+              scope: "REWARD_REDEEM",
+              merchantId: 0,
+              actorId: memberId,
               route,
               idempotencyKey,
               requestHash,
-              definitionId,
-              voucherId: voucher.id,
+              resourceType: "MEMBER_REWARD",
+              resourceId: voucher.id,
             },
-          });
-          const fullVoucher = await tx.memberVoucher.findUniqueOrThrow({
+            tx,
+          );
+          const fullVoucher = await tx.memberReward.findUniqueOrThrow({
             where: { id: voucher.id },
             include: {
               membership: true,
-              definition: true,
+              reward: true,
               activeReservation: true,
             },
           });
@@ -325,7 +325,7 @@ export const vouchersRepository = {
     return withTransactionRetry(() =>
       prisma.$transaction(
         async (tx) => {
-          const voucher = await tx.memberVoucher.findFirst({
+          const voucher = await tx.memberReward.findFirst({
             where: {
               id: memberVoucherId,
               membership: { merchantId },
@@ -333,7 +333,7 @@ export const vouchersRepository = {
             },
             include: {
               membership: { include: { member: { select: { email: true } } } },
-              definition: true,
+              reward: true,
               activeReservation: true,
             },
           });
@@ -350,7 +350,7 @@ export const vouchersRepository = {
             !voucher.rewardInventoryReserved
           )
             return "out_of_stock";
-          const changed = await tx.memberVoucher.updateMany({
+          const changed = await tx.memberReward.updateMany({
             where: {
               id: voucher.id,
               status: { in: ["PENDING_FULFILLMENT", "AVAILABLE"] },
@@ -376,15 +376,15 @@ export const vouchersRepository = {
               quantity: 1,
               reason: `Fulfilled reward claim #${voucher.id}`,
               eventRef: `reward-fulfill-${voucher.id}`,
-              memberVoucherId: voucher.id,
+              memberRewardId: voucher.id,
               actorId: ownerId,
             });
           }
-          const updated = await tx.memberVoucher.findUniqueOrThrow({
+          const updated = await tx.memberReward.findUniqueOrThrow({
             where: { id: voucher.id },
             include: {
               membership: { include: { member: { select: { email: true } } } },
-              definition: true,
+              reward: true,
               activeReservation: true,
             },
           });
@@ -409,7 +409,7 @@ export const vouchersRepository = {
     return withTransactionRetry(() =>
       prisma.$transaction(
         async (tx) => {
-          const voucher = await tx.memberVoucher.findFirst({
+          const voucher = await tx.memberReward.findFirst({
             where: {
               id: memberVoucherId,
               membership: { merchantId },
@@ -417,7 +417,7 @@ export const vouchersRepository = {
             },
             include: {
               membership: { include: { member: { select: { email: true } } } },
-              definition: true,
+              reward: true,
               activeReservation: true,
             },
           });
@@ -430,7 +430,7 @@ export const vouchersRepository = {
           )
             return "invalid_status";
 
-          const changed = await tx.memberVoucher.updateMany({
+          const changed = await tx.memberReward.updateMany({
             where: {
               id: voucher.id,
               status: { in: ["PENDING_FULFILLMENT", "AVAILABLE"] },
@@ -457,7 +457,7 @@ export const vouchersRepository = {
               quantity: 1,
               reason: `Released for cancelled reward claim #${voucher.id}`,
               eventRef: `reward-cancel-release-${voucher.id}`,
-              memberVoucherId: voucher.id,
+              memberRewardId: voucher.id,
               actorId: ownerId,
             });
           }
@@ -491,18 +491,18 @@ export const vouchersRepository = {
               eventRef: `reward-cancellation-${voucher.id}`,
               source: "MERCHANT_REWARD_CANCELLATION",
               actorId: ownerId,
-              memberVoucherId: voucher.id,
+              memberRewardId: voucher.id,
             },
           });
 
           const [updatedVoucher, updatedWallet] = await Promise.all([
-            tx.memberVoucher.findUniqueOrThrow({
+            tx.memberReward.findUniqueOrThrow({
               where: { id: voucher.id },
               include: {
                 membership: {
                   include: { member: { select: { email: true } } },
                 },
-                definition: true,
+                reward: true,
                 activeReservation: true,
               },
             }),

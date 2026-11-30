@@ -21,18 +21,25 @@ import {
   releaseExpiredMockOrders,
 } from "../inventory/inventory.order.js";
 import { orderReadRepository } from "./orders.read.repository.js";
+import { idempotencyRepository } from "../../platform/idempotency/idempotency.repository.js";
 
 export const ordersRepository = {
   ...orderReadRepository,
 
   async findIdempotentOrder(memberId: number, merchantId: number, idempotencyKey: string, payloadHash: string) {
-    const request = await prisma.orderRequest.findUnique({
-      where: { merchantId_memberId_idempotencyKey: { merchantId, memberId, idempotencyKey } },
-      include: { order: { include: { items: { orderBy: { id: "asc" } }, refund: true, pointTransactions: true } } },
+    const record = await idempotencyRepository.findMatching({
+      scope: "ORDER_CREATE",
+      merchantId,
+      actorId: memberId,
+      idempotencyKey,
+      requestHash: payloadHash,
     });
-    if (!request) return null;
-    if (request.payloadHash !== payloadHash) throw new HttpError(409, "IDEMPOTENCY_KEY_CONFLICT");
-    return { order: toOrderDto(request.order), replayed: true as const };
+    if (!record) return null;
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: record.resourceId },
+      include: { items: { orderBy: { id: "asc" } }, refund: true, pointTransactions: true },
+    });
+    return { order: toOrderDto(order), replayed: true as const };
   },
 
   async createPendingOrder(input: CreatePendingOrderInput): Promise<{ order: OrderDto; replayed: boolean }> {
@@ -49,7 +56,7 @@ export const ordersRepository = {
           async (tx) => {
             let requestedDiscount = new Prisma.Decimal(0);
             if (input.voucherId !== null) {
-              const voucher = await tx.memberVoucher.findFirst({
+              const reward = await tx.memberReward.findFirst({
                 where: {
                   id: input.voucherId,
                   status: "AVAILABLE",
@@ -61,11 +68,11 @@ export const ordersRepository = {
                 },
                 include: { activeReservation: true },
               });
-              if (!voucher) throw new HttpError(404, "VOUCHER_NOT_FOUND");
-              if (voucher.activeReservation)
+              if (!reward) throw new HttpError(404, "VOUCHER_NOT_FOUND");
+              if (reward.activeReservation)
                 throw new HttpError(409, "VOUCHER_ALREADY_RESERVED");
               requestedDiscount =
-                voucher.snapshotDiscountAmount ?? new Prisma.Decimal(0);
+                reward.snapshotDiscountAmount ?? new Prisma.Decimal(0);
             }
             const { discountAmount, total } = calculateDiscountedTotal(
               input.subtotal,
@@ -80,7 +87,7 @@ export const ordersRepository = {
                 subtotal: input.subtotal,
                 discountAmount,
                 total,
-                voucherId: input.voucherId,
+                memberRewardId: input.voucherId,
                 stockReservedAt: now,
                 stockReservedUntil: new Date(now.getTime() + 5 * 60 * 1000),
                 paidAt: null,
@@ -92,15 +99,19 @@ export const ordersRepository = {
                 pointTransactions: true,
               },
             });
-            await tx.orderRequest.create({
-              data: {
+            await idempotencyRepository.create(
+              {
+                scope: "ORDER_CREATE",
                 merchantId: input.merchantId,
-                memberId: input.memberId,
+                actorId: input.memberId,
+                route: "/api/orders",
                 idempotencyKey: input.idempotencyKey,
-                payloadHash: input.payloadHash,
-                orderId: created.id,
+                requestHash: input.payloadHash,
+                resourceType: "ORDER",
+                resourceId: created.id,
               },
-            });
+              tx,
+            );
             await reserveOrderInventory(tx, {
               merchantId: input.merchantId,
               orderId: created.id,
@@ -108,9 +119,9 @@ export const ordersRepository = {
               items: created.items,
             });
             if (input.voucherId !== null) {
-              await tx.reservation.create({
+              await tx.orderRewardReservation.create({
                 data: {
-                  voucherId: input.voucherId,
+                  memberRewardId: input.voucherId,
                   orderId: created.id,
                 },
               });
@@ -127,13 +138,19 @@ export const ordersRepository = {
         "code" in error &&
         error.code === "P2002"
       ) {
-        const request = await prisma.orderRequest.findUnique({
-          where: { merchantId_memberId_idempotencyKey: { merchantId: input.merchantId, memberId: input.memberId, idempotencyKey: input.idempotencyKey } },
-          include: { order: { include: { items: { orderBy: { id: "asc" } }, refund: true, pointTransactions: true } } },
+        const record = await idempotencyRepository.findMatching({
+          scope: "ORDER_CREATE",
+          merchantId: input.merchantId,
+          actorId: input.memberId,
+          idempotencyKey: input.idempotencyKey,
+          requestHash: input.payloadHash,
         });
-        if (request) {
-          if (request.payloadHash !== input.payloadHash) throw new HttpError(409, "IDEMPOTENCY_KEY_CONFLICT");
-          return { order: toOrderDto(request.order), replayed: true };
+        if (record) {
+          const existingOrder = await prisma.order.findUniqueOrThrow({
+            where: { id: record.resourceId },
+            include: { items: { orderBy: { id: "asc" } }, refund: true, pointTransactions: true },
+          });
+          return { order: toOrderDto(existingOrder), replayed: true };
         }
         if (input.voucherId !== null) throw new HttpError(409, "VOUCHER_ALREADY_RESERVED");
       }
@@ -174,7 +191,7 @@ export const ordersRepository = {
               where: { id: orderId, memberId, status: "PENDING" },
               data: { status: "CANCELLED" },
             });
-            await tx.reservation.deleteMany({ where: { orderId } });
+            await tx.orderRewardReservation.deleteMany({ where: { orderId } });
             return "reservation_expired";
           }
           return completePaidOrder(tx, orderId, memberId);
@@ -195,7 +212,7 @@ export const ordersRepository = {
           const order = await tx.order.findFirst({
             where: { id: orderId, memberId },
             include: {
-              voucherReservation: true,
+              rewardReservation: true,
               items: true,
             },
           });
@@ -212,7 +229,7 @@ export const ordersRepository = {
           );
 
           const deletedReservation =
-            await tx.reservation.deleteMany({
+            await tx.orderRewardReservation.deleteMany({
               where: { orderId },
             });
           const voucherReleased = deletedReservation.count > 0;
@@ -246,7 +263,7 @@ export const ordersRepository = {
     return prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        include: { voucher: true, refund: true },
+        include: { appliedReward: true, refund: true },
       });
       if (!order) throw new HttpError(404, "ORDER_NOT_FOUND");
       if (order.merchantId !== merchantId)
@@ -291,7 +308,7 @@ export const ordersRepository = {
             WHERE grantRow.progressId = progress.id AND grantRow.status = 'GRANTED'
             ORDER BY grantRow.cycle DESC LIMIT 1), 0) ELSE 0 END) AS reversalTotal
         FROM \`ChallengeProgressEntry\` entry
-        JOIN \`MemberActivity\` activity ON activity.id = entry.activityId
+        JOIN \`EngagementActivity\` activity ON activity.id = entry.activityId
         JOIN \`ChallengeProgress\` progress ON progress.id = entry.progressId
         JOIN \`Challenge\` challenge ON challenge.id = progress.challengeId
         WHERE activity.orderId = ${order.id} AND activity.type = 'ORDER_PAID' AND entry.deltaValue > 0
@@ -322,7 +339,7 @@ export const ordersRepository = {
         tierBefore,
         tierAfter,
         discountVoucherRestorable: Boolean(
-          order.voucherId && order.voucher?.status === "USED",
+          order.memberRewardId && order.appliedReward?.status === "USED",
         ),
         challenges,
         ...(challengePaging ? { challengePagination: {

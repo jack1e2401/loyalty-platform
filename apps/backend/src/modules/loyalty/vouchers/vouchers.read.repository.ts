@@ -6,19 +6,19 @@ import type {
   RewardItemDto,
 } from "./vouchers.types.js";
 
-type DefinitionRecord = Prisma.VoucherDefinitionGetPayload<{
+type DefinitionRecord = Prisma.LoyaltyRewardGetPayload<{
   include: {
     inventoryBalance: true;
     rewardProduct: { include: { inventoryBalance: true } };
   };
 }>;
-type OwnedVoucherRecord = Prisma.MemberVoucherGetPayload<{
-  include: { membership: true; definition: true; activeReservation: true };
+type OwnedVoucherRecord = Prisma.MemberRewardGetPayload<{
+  include: { membership: true; reward: true; activeReservation: true };
 }>;
-type RewardRecord = Prisma.MemberVoucherGetPayload<{
+type RewardRecord = Prisma.MemberRewardGetPayload<{
   include: {
     membership: { include: { member: { select: { email: true } } } };
-    definition: true;
+    reward: true;
     activeReservation: true;
   };
 }>;
@@ -52,7 +52,7 @@ export function toDefinitionDto(
 export function toMemberVoucherDto(item: OwnedVoucherRecord): MemberVoucherDto {
   return {
     id: item.id,
-    definitionId: item.definitionId,
+    definitionId: item.rewardId,
     merchantId: item.membership.merchantId,
     memberId: item.membership.memberId,
     title: item.snapshotTitle,
@@ -75,7 +75,7 @@ export function toRewardItemDto(
   return {
     id: item.id,
     memberVoucherId: item.id,
-    definitionId: item.definitionId,
+    definitionId: item.rewardId,
     merchantId: item.membership.merchantId,
     memberId: item.membership.memberId,
     memberEmail: item.membership.member.email,
@@ -105,7 +105,7 @@ export const availableRewardProduct = {
     { rewardProductId: null },
     { rewardProduct: { is: { kind: "REWARD", status: "ACTIVE" } } },
   ],
-} satisfies Prisma.VoucherDefinitionWhereInput;
+} satisfies Prisma.LoyaltyRewardWhereInput;
 
 export const definitionInclude = {
   inventoryBalance: true,
@@ -117,7 +117,7 @@ export async function definitionDtos(
   activeOnly: boolean,
   paging?: { page: number; limit: number; q?: string; type?: "DISCOUNT" | "REWARD"; status?: "active" | "inactive"; sort?: "newest" | "name" | "points" },
 ): Promise<DefinitionDto[]> {
-  const records = await prisma.voucherDefinition.findMany({
+  const records = await prisma.loyaltyReward.findMany({
     where: {
       merchantId,
       ...(activeOnly ? { isActive: true, ...availableRewardProduct } : {}),
@@ -136,9 +136,9 @@ export async function definitionDtos(
     .map((item) => item.id);
   const issued = ids.length
     ? await prisma.inventoryMovement.groupBy({
-        by: ["voucherDefinitionId"],
+        by: ["loyaltyRewardId"],
         where: {
-          voucherDefinitionId: { in: ids },
+          loyaltyRewardId: { in: ids },
           movementType: "VOUCHER_REDEMPTION_OUT",
         },
         _sum: { quantityDelta: true },
@@ -146,7 +146,7 @@ export async function definitionDtos(
     : [];
   const countById = new Map(
     issued.map((item) => [
-      item.voucherDefinitionId,
+      item.loyaltyRewardId,
       Math.abs(item._sum.quantityDelta ?? 0),
     ]),
   );
@@ -170,8 +170,8 @@ export const voucherReadRepository = {
     };
     const [definitions, totalItems, groups] = await Promise.all([
       definitionDtos(merchantId, false, filters),
-      prisma.voucherDefinition.count({ where: { ...common, ...(filters.type ? { type: filters.type } : {}) } }),
-      prisma.voucherDefinition.groupBy({ by: ["type"], where: common, _count: { _all: true } }),
+      prisma.loyaltyReward.count({ where: { ...common, ...(filters.type ? { type: filters.type } : {}) } }),
+      prisma.loyaltyReward.groupBy({ by: ["type"], where: common, _count: { _all: true } }),
     ]);
     const discount = groups.find((group) => group.type === "DISCOUNT")?._count._all ?? 0;
     const reward = groups.find((group) => group.type === "REWARD")?._count._all ?? 0;
@@ -180,7 +180,7 @@ export const voucherReadRepository = {
     } };
   },
   async getDefinition(id: number) {
-    return prisma.voucherDefinition.findUnique({ where: { id } });
+    return prisma.loyaltyReward.findUnique({ where: { id } });
   },
   async listPublicDefinitions(
     merchantId: number,
@@ -200,15 +200,15 @@ export const voucherReadRepository = {
       select: { id: true },
     });
     if (!merchant) return null;
-    const records = await prisma.memberVoucher.findMany({
+    const records = await prisma.memberReward.findMany({
       where: { membership: { memberId, merchantId } },
-      include: { membership: true, definition: true, activeReservation: true },
+      include: { membership: true, reward: true, activeReservation: true },
       orderBy: [{ redeemedAt: "desc" }, { id: "desc" }],
     });
     return records.map(toMemberVoucherDto);
   },
   async listRewardFulfillments(merchantId: number): Promise<RewardItemDto[]> {
-    const records = await prisma.memberVoucher.findMany({
+    const records = await prisma.memberReward.findMany({
       where: {
         membership: { merchantId },
         snapshotType: "REWARD",
@@ -218,7 +218,7 @@ export const voucherReadRepository = {
       },
       include: {
         membership: { include: { member: { select: { email: true, name: true } } } },
-        definition: true,
+        reward: true,
         activeReservation: true,
       },
       orderBy: [{ redeemedAt: "asc" }, { id: "asc" }],

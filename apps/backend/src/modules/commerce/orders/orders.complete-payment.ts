@@ -1,6 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { consumeOrderInventory } from "../inventory/inventory.order.js";
-import { processPaidOrderChallenges } from "../../loyalty/challenges/challenges.engine.js";
+import { processPaidOrderChallenges } from "../../engagement/challenges/challenges.engine.js";
 import { creditOrderPoints } from "../../loyalty/program/loyalty.earning.js";
 import { consumeOrderVoucher } from "../../loyalty/vouchers/vouchers.order.js";
 import { toOrderDto } from "./orders.serialization.js";
@@ -17,10 +17,10 @@ export async function completePaidOrder(
     return existing ? "already_paid" : "missing";
   }
   const order = await tx.order.findUniqueOrThrow({
-    where: { id: orderId }, include: { items: true, voucher: { include: { membership: true } } },
+    where: { id: orderId }, include: { items: true, appliedReward: { include: { membership: true } } },
   });
   await consumeOrderInventory(tx, order);
-  await consumeOrderVoucher(tx, order);
+  await consumeOrderVoucher(tx, { id: order.id, memberId: order.memberId, merchantId: order.merchantId, memberRewardId: order.memberRewardId, appliedReward: order.appliedReward });
   const paidOrder = { ...order, paidAt: order.paidAt! };
   const { paid, promotedToTier, membershipId } = await creditOrderPoints(tx, paidOrder);
   await processPaidOrderChallenges(tx, paidOrder, membershipId);

@@ -1,8 +1,8 @@
-import type { MemberVoucherStatus, VoucherType } from "../../../generated/prisma/client.js";
+import type { MemberRewardStatus, LoyaltyRewardType } from "../../../generated/prisma/client.js";
 import type { describeWallet } from "../program/loyalty.balance.js";
 
 export interface DefinitionInput {
-  type: VoucherType;
+  type: LoyaltyRewardType;
   title: string;
   pointsCost: number;
   discountAmount: string | null;
@@ -25,8 +25,8 @@ export interface MemberVoucherDto {
   merchantId: number;
   memberId: number;
   title: string;
-  type: VoucherType;
-  status: MemberVoucherStatus;
+  type: LoyaltyRewardType;
+  status: MemberRewardStatus;
   reserved: boolean;
   pointsCost: number;
   discountAmount: string | null;

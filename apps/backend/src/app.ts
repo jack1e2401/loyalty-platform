@@ -17,7 +17,7 @@ import { merchantStorefrontRoutes, publicStorefrontRoutes } from "./modules/merc
 import { merchantEventRoutes, publicStoreEventRoutes } from "./modules/merchants/events/events.routes.js";
 import { merchantCustomerRoutes } from "./modules/reporting/customers/customers.routes.js";
 import { merchantAnalyticsRoutes } from "./modules/reporting/analytics/analytics.routes.js";
-import { merchantChallengeRoutes, publicChallengeRoutes, memberChallengeRoutes } from "./modules/loyalty/challenges/challenges.routes.js";
+import { merchantChallengeRoutes, publicChallengeRoutes, memberChallengeRoutes } from "./modules/engagement/challenges/challenges.routes.js";
 import { memberRefundRequestRoutes, orderRefundRequestRoutes, merchantRefundRequestRoutes } from "./modules/commerce/refunds/refunds.routes.js";
 import { memberProfileRoutes } from "./modules/platform/auth/member-profile.js";
 

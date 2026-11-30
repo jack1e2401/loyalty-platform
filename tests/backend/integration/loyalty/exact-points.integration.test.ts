@@ -195,12 +195,12 @@ test("discounted earning uses the persisted net amount", async () => {
   const shop = await createShop("6000", "1.50");
   const member = await createMember();
   const membership = await prisma.merchantMembership.create({ data: { memberId: member.id, merchantId: shop.id } });
-  const definition = await prisma.voucherDefinition.create({ data: { merchantId: shop.id, type: "DISCOUNT", title: "Discount", pointsCost: 1, discountAmount: "2000" } });
-  const voucher = await prisma.memberVoucher.create({ data: { membershipId: membership.id, definitionId: definition.id, snapshotType: "DISCOUNT", snapshotTitle: "Discount", snapshotPointsCost: 1, snapshotDiscountAmount: "2000" } });
+  const definition = await prisma.loyaltyReward.create({ data: { merchantId: shop.id, type: "DISCOUNT", title: "Discount", pointsCost: 1, discountAmount: "2000" } });
+  const voucher = await prisma.memberReward.create({ data: { membershipId: membership.id, rewardId: definition.id, snapshotType: "DISCOUNT", snapshotTitle: "Discount", snapshotPointsCost: 1, snapshotDiscountAmount: "2000" } });
   const paid = await pay(shop, member, voucher.id);
   assert.equal(paid.total, "4000");
   assert.equal(paid.earnedPointsExact, "0.6");
-  assert.equal((await prisma.memberVoucher.findUniqueOrThrow({ where: { id: voucher.id } })).status, "USED");
+  assert.equal((await prisma.memberReward.findUniqueOrThrow({ where: { id: voucher.id } })).status, "USED");
   await assertLedger(shop, member, "0.6");
 });
 
@@ -303,7 +303,7 @@ test("same-key retry issues one voucher and one ledger debit, while different-de
   assert.equal(replay.json.voucher.title, "Voucher 1");
 
   // Verify only 1 voucher exists and only 1 debit in ledger
-  const memberVouchers = await prisma.memberVoucher.findMany({ where: { membership: { memberId: member.id, merchantId: shop.id } } });
+  const memberVouchers = await prisma.memberReward.findMany({ where: { membership: { memberId: member.id, merchantId: shop.id } } });
   assert.equal(memberVouchers.length, 1);
   assert.equal(memberVouchers[0].id, firstVoucherId);
 

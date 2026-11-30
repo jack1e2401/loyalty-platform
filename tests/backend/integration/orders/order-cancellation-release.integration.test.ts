@@ -94,16 +94,16 @@ after(async () => {
 
   await prisma.inventoryMovement.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: { in: merchantIds } } });
-  await prisma.reservation.deleteMany({ where: { order: { merchantId: { in: merchantIds } } } });
+  await prisma.orderRewardReservation.deleteMany({ where: { order: { merchantId: { in: merchantIds } } } });
   await prisma.pointTransaction.deleteMany({ where: { wallet: { membership: { merchantId: { in: merchantIds } } } } });
   await prisma.challengeProgressEntry.deleteMany({ where: { progress: { membership: { merchantId: { in: merchantIds } } } } });
   await prisma.challengeRewardGrant.deleteMany({ where: { progress: { membership: { merchantId: { in: merchantIds } } } } });
   await prisma.challengeProgress.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
-  await prisma.memberActivity.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
-  await prisma.memberVoucher.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
-  await prisma.voucherDefinition.deleteMany({ where: { merchantId: { in: merchantIds } } });
+  await prisma.engagementActivity.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
+  await prisma.memberReward.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
+  await prisma.loyaltyReward.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.orderItem.deleteMany({ where: { order: { merchantId: { in: merchantIds } } } });
-  await prisma.orderRequest.deleteMany({ where: { order: { merchantId: { in: merchantIds } } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.order.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
   await prisma.merchantMembership.deleteMany({ where: { merchantId: { in: merchantIds } } });
@@ -164,10 +164,10 @@ test("2. pending cancel voucher release: safe cancel releases discount voucher f
     create: { memberId: memberAId, merchantId: merchantAId },
     update: {},
   });
-  const voucher = await prisma.memberVoucher.create({
+  const voucher = await prisma.memberReward.create({
     data: {
       membershipId: membership.id,
-      definitionId: def.json.definition.id,
+      rewardId: def.json.definition.id,
       snapshotType: "DISCOUNT",
       snapshotTitle: "10k off",
       snapshotPointsCost: 10,
@@ -205,7 +205,7 @@ test("2. pending cancel voucher release: safe cancel releases discount voucher f
   assert.equal(newOrder.json.order.discountAmount, "10000");
 
   const dbCancelled = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
-  assert.equal(dbCancelled.voucherId, voucher.id);
+  assert.equal(dbCancelled.memberRewardId, voucher.id);
   assert.equal(dbCancelled.status, "CANCELLED");
 });
 
@@ -221,10 +221,10 @@ test("3. two orders cannot reserve one voucher", async () => {
     create: { memberId: memberAId, merchantId: merchantAId },
     update: {},
   });
-  const voucher = await prisma.memberVoucher.create({
+  const voucher = await prisma.memberReward.create({
     data: {
       membershipId: membership.id,
-      definitionId: def.json.definition.id,
+      rewardId: def.json.definition.id,
       snapshotType: "DISCOUNT",
       snapshotTitle: "15k off",
       snapshotPointsCost: 10,

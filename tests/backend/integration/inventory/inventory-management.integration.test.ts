@@ -31,7 +31,7 @@ type Movement = {
   reason: string;
   actorId: number | null;
   orderId: number | null;
-  memberVoucherId: number | null;
+  memberRewardId: number | null;
 };
 
 async function adjustStock(
@@ -63,7 +63,7 @@ async function inventory(shop: Shop, ownerType: "products" | "rewards" | "vouche
 test("legacy discount vouchers expose missing inventory and initialize only on stock-in", async () => {
   const shop = await createShop();
   const other = await createShop();
-  const definition = await prisma.voucherDefinition.create({ data: {
+  const definition = await prisma.loyaltyReward.create({ data: {
     merchantId: shop.id, type: "DISCOUNT", title: "Legacy voucher", pointsCost: 1, discountAmount: "500",
   } });
   const result = await request<{ inventory: null; requiresInitialization: boolean; movements: unknown[] }>(
@@ -71,7 +71,7 @@ test("legacy discount vouchers expose missing inventory and initialize only on s
   );
   assert.equal(result.status, 200);
   assert.deepEqual(result.json, { inventory: null, movements: [], requiresInitialization: true });
-  assert.equal(await prisma.inventoryBalance.count({ where: { voucherDefinitionId: definition.id } }), 0);
+  assert.equal(await prisma.inventoryBalance.count({ where: { loyaltyRewardId: definition.id } }), 0);
   assert.equal((await inventory(other, "vouchers", definition.id)).status, 404);
   assert.equal((await adjustStock(shop, "vouchers", definition.id, "out", 1, "No stock")).status, 409);
   const key = randomUUID();
@@ -184,7 +184,7 @@ test("discount issuance and physical reward reservations reconcile with points a
   assert.equal(discountStock.status, 200);
   assert.deepEqual(discountStock.json.inventory, { onHandQuantity: 0, reservedQuantity: 0, availableQuantity: 0 });
   assert.equal(discountStock.json.movements.filter(({ movementType }) => movementType === "VOUCHER_REDEMPTION_OUT").length, 2);
-  assert.equal((await prisma.memberVoucher.findUniqueOrThrow({ where: { id: first.json.voucher.id } })).status, "USED");
+  assert.equal((await prisma.memberReward.findUniqueOrThrow({ where: { id: first.json.voucher.id } })).status, "USED");
   const crossTenantVoucher = await inventory(otherShop, "vouchers", discountId);
   assert.equal(crossTenantVoucher.status, 404);
 
@@ -222,7 +222,7 @@ test("discount issuance and physical reward reservations reconcile with points a
   assert.deepEqual(rewardHistory.json.inventory, { onHandQuantity: 1, reservedQuantity: 0, availableQuantity: 1 });
   assert.equal(rewardHistory.json.movements.filter(({ movementType }) => movementType === "REWARD_FULFILL_OUT").length, 1);
   assert.equal(rewardHistory.json.movements.filter(({ movementType }) => movementType === "REWARD_CANCEL_RELEASE").length, 1);
-  assert.equal(rewardHistory.json.movements.some(({ memberVoucherId }) => memberVoucherId === claim.json.voucher.id), true);
+  assert.equal(rewardHistory.json.movements.some(({ memberRewardId }) => memberRewardId === claim.json.voucher.id), true);
 });
 
 test("mock payment freezes the immutable published policy snapshot in member and merchant order detail", async () => {

@@ -40,6 +40,9 @@ ALTER TABLE `rewardfulfillment` DROP FOREIGN KEY `RewardFulfillment_fulfilledByI
 -- DropForeignKey
 ALTER TABLE `rewardfulfillment` DROP FOREIGN KEY `RewardFulfillment_voucherId_fkey`;
 
+-- CreateIndex (preserve FK index before dropping composite index)
+CREATE INDEX `MemberVoucher_rewardProductIdSnapshot_idx` ON `membervoucher`(`rewardProductIdSnapshot`);
+
 -- DropIndex
 DROP INDEX `MemberVoucher_rewardProductIdSnapshot_status_idx` ON `membervoucher`;
 

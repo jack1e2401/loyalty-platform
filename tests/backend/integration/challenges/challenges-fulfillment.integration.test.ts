@@ -59,15 +59,15 @@ before(async () => {
 after(async () => {
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   await prisma.refundRequest.deleteMany({ where: { merchantId } });
-  await prisma.refundOrder.deleteMany({ where: { order: { merchantId } } });
+  await prisma.refundTransaction.deleteMany({ where: { order: { merchantId } } });
   await prisma.challengeProgressEntry.deleteMany({ where: { progress: { challenge: { merchantId } } } });
   await prisma.challengeRewardGrant.deleteMany({ where: { progress: { challenge: { merchantId } } } });
   await prisma.challengeProgress.deleteMany({ where: { challenge: { merchantId } } });
-  await prisma.memberActivity.deleteMany({ where: { membership: { merchantId } } });
+  await prisma.engagementActivity.deleteMany({ where: { membership: { merchantId } } });
   await prisma.pointTransaction.deleteMany({ where: { wallet: { membership: { merchantId } } } });
   await prisma.inventoryMovement.deleteMany({ where: { merchantId } });
   await prisma.orderItem.deleteMany({ where: { order: { merchantId } } });
-  await prisma.orderRequest.deleteMany({ where: { order: { merchantId } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { merchantId } });
   await prisma.order.deleteMany({ where: { merchantId } });
   await prisma.challenge.deleteMany({ where: { merchantId } });
   await prisma.loyaltyWallet.deleteMany({ where: { membership: { merchantId } } });
@@ -305,13 +305,13 @@ test("locked fields, WAITING_BUDGET FIFO replenishment, Option B keep-above-targ
   await prisma.challengeProgressEntry.deleteMany({ where: { progress: { membershipId: m2Membership.id } } });
   await prisma.challengeRewardGrant.deleteMany({ where: { progress: { membershipId: m2Membership.id } } });
   await prisma.challengeProgress.deleteMany({ where: { membershipId: m2Membership.id } });
-  await prisma.memberActivity.deleteMany({ where: { membershipId: m2Membership.id } });
+  await prisma.engagementActivity.deleteMany({ where: { membershipId: m2Membership.id } });
   await prisma.pointTransaction.deleteMany({ where: { wallet: { membershipId: m2Membership.id } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membershipId: m2Membership.id } });
   await prisma.merchantMembership.deleteMany({ where: { id: m2Membership.id } });
   await prisma.inventoryMovement.deleteMany({ where: { orderId: o2Id } });
   await prisma.orderItem.deleteMany({ where: { orderId: o2Id } });
-  await prisma.orderRequest.deleteMany({ where: { orderId: o2Id } });
+  await prisma.idempotencyRecord.deleteMany({ where: { resourceType: 'ORDER', resourceId: o2Id } });
   await prisma.order.deleteMany({ where: { id: o2Id } });
   await prisma.user.deleteMany({ where: { id: member2.id } });
 });

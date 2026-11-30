@@ -66,9 +66,9 @@ after(async () => {
   await prisma.challengeProgressEntry.deleteMany({ where: { progress: { membership: { merchantId: { in: merchantIds } } } } });
   await prisma.challengeRewardGrant.deleteMany({ where: { progress: { membership: { merchantId: { in: merchantIds } } } } });
   await prisma.challengeProgress.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
-  await prisma.memberActivity.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
+  await prisma.engagementActivity.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
   await prisma.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
-  await prisma.orderRequest.deleteMany({ where: { orderId: { in: orderIds } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { resourceType: 'ORDER', resourceId: { in: orderIds } } });
   await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
   await prisma.loyaltyWallet.deleteMany({ where: { membership: { merchantId: { in: merchantIds } } } });
   await prisma.merchantMembership.deleteMany({ where: { merchantId: { in: merchantIds } } });
@@ -111,7 +111,7 @@ test("buy now snapshots price and name", async () => {
   assert.equal(created.json.order.paidAt, null);
   assert.equal(created.json.order.items[0].unitPrice, "150000");
   assert.equal(created.json.order.items[0].productName, "Demo Coffee");
-  assert.equal((await prisma.order.findUniqueOrThrow({ where: { id: created.json.order.id } })).voucherId, null);
+  assert.equal((await prisma.order.findUniqueOrThrow({ where: { id: created.json.order.id } })).memberRewardId, null);
 
   const updated = await request(`/api/merchant/products/${product.id}`, "PATCH", merchantAToken, {
     name: "Renamed Coffee",

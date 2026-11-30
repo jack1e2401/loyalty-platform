@@ -77,7 +77,7 @@ after(async () => {
 
   await prisma.inventoryMovement.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
-  await prisma.orderRequest.deleteMany({ where: { orderId: { in: orderIds } } });
+  await prisma.idempotencyRecord.deleteMany({ where: { resourceType: 'ORDER', resourceId: { in: orderIds } } });
   await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
   await prisma.inventoryBalance.deleteMany({ where: { merchantId: { in: merchantIds } } });
   await prisma.productImage.deleteMany({ where: { merchantId: { in: merchantIds } } });

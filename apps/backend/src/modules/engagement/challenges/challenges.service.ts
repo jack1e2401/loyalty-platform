@@ -252,7 +252,7 @@ export const challengesService = {
   async getPublic(slug: string, id: number) { const list = await this.listPublic(slug); const challenge = list.challenges.find((c) => c.id === id); if (!challenge) throw new HttpError(404, "CHALLENGE_NOT_FOUND"); return { merchant: list.merchant, challenge }; },
   async listMember(memberId: number, slug: string) {
     const list = await this.listPublic(slug); const membership = await prisma.merchantMembership.findUnique({ where: { memberId_merchantId: { memberId, merchantId: list.merchant.id } } }); const dateKey = dateInHcm(new Date()); const range = dayRange(dateKey);
-    const checkedInToday = membership ? Boolean(await prisma.memberActivity.findFirst({ where: { membershipId: membership.id, type: "DAILY_CHECKIN", occurredAt: { gte: range.start, lt: new Date(range.end) } }, select: { id: true } })) : false;
+    const checkedInToday = membership ? Boolean(await prisma.engagementActivity.findFirst({ where: { membershipId: membership.id, type: "DAILY_CHECKIN", occurredAt: { gte: range.start, lt: new Date(range.end) } }, select: { id: true } })) : false;
     const progress = membership ? await prisma.challengeProgress.findMany({ where: { membershipId: membership.id, challengeId: { in: list.challenges.map((c) => c.id) } }, include: { grants: { where: { status: "GRANTED" }, orderBy: { cycle: "desc" }, take: 1 } } }) : [];
     const byId = new Map(progress.map((p) => [p.challengeId, p]));
     const enrich = (item: typeof list.challenges[number]) => {
@@ -294,8 +294,8 @@ export const challengesService = {
   async checkIn(memberId: number, slug: string) {
     const merchant = await prisma.merchant.findFirst({ where: { slug, isActive: true }, select: { id: true } }); if (!merchant) throw new HttpError(404, "STORE_NOT_FOUND"); const now = new Date(); const dateKey = dateInHcm(now); const range = dayRange(dateKey); const membership = await prisma.merchantMembership.upsert({ where: { memberId_merchantId: { memberId, merchantId: merchant.id } }, create: { memberId, merchantId: merchant.id }, update: {} });
     return withTransactionRetry(() => prisma.$transaction(async (tx) => {
-      const exists = await tx.memberActivity.findFirst({ where: { membershipId: membership.id, type: "DAILY_CHECKIN", occurredAt: { gte: range.start, lt: new Date(range.end) } } }); if (exists) return { checkedIn: true, alreadyCheckedInToday: true, dateKey, updatedChallenges: [] };
-      const activity = await tx.memberActivity.create({ data: { membershipId: membership.id, type: "DAILY_CHECKIN", eventKey: `checkin-${membership.id}-${dateKey}`, occurredAt: now } });
+      const exists = await tx.engagementActivity.findFirst({ where: { membershipId: membership.id, type: "DAILY_CHECKIN", occurredAt: { gte: range.start, lt: new Date(range.end) } } }); if (exists) return { checkedIn: true, alreadyCheckedInToday: true, dateKey, updatedChallenges: [] };
+      const activity = await tx.engagementActivity.create({ data: { membershipId: membership.id, type: "DAILY_CHECKIN", eventKey: `checkin-${membership.id}-${dateKey}`, occurredAt: now } });
       const active = await tx.challenge.findMany({
         where: { merchantId: merchant.id, type: "DAILY_CHECKIN", status: "ACTIVE", startsAt: { lte: now }, endsAt: { gte: now } },
         orderBy: { id: "asc" }, select: { id: true },

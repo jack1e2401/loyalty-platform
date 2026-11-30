@@ -1,6 +1,6 @@
 import { Prisma, type Challenge } from "../../../generated/prisma/client.js";
 import { HttpError } from "../../../lib/http-error.js";
-import { points, selectQualifiedTier } from "../program/loyalty.calculation.js";
+import { creditRewardPoints } from "../../loyalty/program/loyalty.points.service.js";
 
 /** Serialize completion, slot allocation and changes to the limit for this challenge. */
 export async function lockChallenge(tx: Prisma.TransactionClient, id: number, merchantId?: number) {
@@ -96,30 +96,16 @@ async function grantChallengeReward(
   const held = await tx.$executeRaw`UPDATE Challenge SET budgetSpent = budgetSpent + ${rewardPoints}
     WHERE id = ${challengeId} AND status = 'ACTIVE' AND budgetTotal - budgetSpent >= ${rewardPoints}`;
   if (held !== 1) return false;
-  const { membershipId } = progress;
-  const wallet = await tx.loyaltyWallet.upsert({ where: { membershipId }, create: { membershipId }, update: {} });
-  const balanceAfter = wallet.exactBalance.plus(rewardPoints);
-  const lifetimeAfter = wallet.netLifetimeEarned.plus(rewardPoints);
-  const walletUpdated = await tx.loyaltyWallet.updateMany({
-    where: { id: wallet.id, exactBalance: wallet.exactBalance, netLifetimeEarned: wallet.netLifetimeEarned },
-    data: { exactBalance: { increment: rewardPoints }, netLifetimeEarned: { increment: rewardPoints } },
+  const { transaction } = await creditRewardPoints(tx, {
+    membershipId: progress.membershipId,
+    amount: rewardPoints,
+    source: "CHALLENGE_REWARD",
+    reason: `Challenge reward #${challengeId}`,
+    eventRef: `challenge-reward-${progress.id}-${progress.rewardCycle}`,
   });
-  if (walletUpdated.count !== 1) throw Object.assign(new Error("Concurrent wallet change"), { code: "P2034" });
-  const transaction = await tx.pointTransaction.create({ data: {
-    walletId: wallet.id, type: "EARN", source: "CHALLENGE_REWARD", delta: rewardPoints, balanceAfter,
-    reason: `Challenge reward #${challengeId}`, eventRef: `challenge-reward-${progress.id}-${progress.rewardCycle}`,
-  } });
   await tx.challengeRewardGrant.create({ data: {
     progressId: progress.id, cycle: progress.rewardCycle, pointsGranted: rewardPoints, earnTransactionId: transaction.id,
   } });
   await tx.challengeProgress.update({ where: { id: progress.id }, data: { rewardState: "REWARDED" } });
-  const membership = await tx.merchantMembership.findUniqueOrThrow({ where: { id: membershipId } });
-  const rule = await tx.loyaltyRule.findUnique({ where: { merchantId: membership.merchantId } });
-  const mode = rule?.qualificationMode ?? "POINTS";
-  const qualificationProgress = mode === "POINTS" ? points(membership.qualificationProgress).plus(rewardPoints) : membership.qualificationProgress;
-  const tiers = await tx.loyaltyTier.findMany({ where: { merchantId: membership.merchantId, isActive: true }, orderBy: { sortOrder: "asc" } });
-  const level = selectQualifiedTier(qualificationProgress, tiers, mode);
-  const tier = tiers.find((item) => item.level === level);
-  if (tier) await tx.merchantMembership.update({ where: { id: membershipId }, data: { tierId: tier.id, qualificationProgress } });
   return true;
 }

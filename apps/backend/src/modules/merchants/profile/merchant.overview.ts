@@ -14,7 +14,7 @@ export async function getMerchantOverview(ownerId: number) {
       prisma.refundRequest.count({
         where: { merchantId: merchant.id, status: "PENDING_MERCHANT" },
       }),
-      prisma.memberVoucher.count({
+      prisma.memberReward.count({
         where: {
           membership: { merchantId: merchant.id },
           snapshotType: "REWARD",
