@@ -1,0 +1,322 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { Alert, Button, Card, List, Modal, Select, Space, Statistic, Tabs, Tag, message } from "antd";
+import { Coins, Gift, Sparkle, Ticket } from "@phosphor-icons/react";
+import { useAuthSession } from "../../api/auth-session";
+import { createGamificationClient, translateGamificationError } from "../../api/gamification-client";
+import type { GameCampaignDto, MemberGameStateResponse, PlayGameResponse } from "../../api/gamification-types";
+import { useResource } from "../../api/useResource";
+import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
+import { RichTextContent } from "../../components/ui/RichTextContent";
+import { GiftBoxStage } from "./GiftBoxStage";
+import { LuckyWheelStage, type StagePrizeItem } from "./LuckyWheelStage";
+import { ScratchCardStage } from "./ScratchCardStage";
+
+const api = createGamificationClient();
+
+interface Props {
+  slug: string;
+  campaigns: GameCampaignDto[];
+  open: boolean;
+  onClose: () => void;
+}
+
+function makeKey(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) {
+  const { user, accessToken: token } = useAuthSession();
+  const isMember = user?.role === "MEMBER" && Boolean(token);
+  const [selectedId, setSelectedId] = useState<number>(() => campaigns[0]?.id ?? 0);
+  const activeCampaign = useMemo(
+    () => campaigns.find((c) => c.id === selectedId) ?? campaigns[0] ?? null,
+    [campaigns, selectedId],
+  );
+
+  const [stateRevision, setStateRevision] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [pendingResult, setPendingResult] = useState<PlayGameResponse | null>(null);
+  const [revealedResult, setRevealedResult] = useState<PlayGameResponse | null>(null);
+  const [confirmExchange, setConfirmExchange] = useState(false);
+  const [exchangeBusy, setExchangeBusy] = useState(false);
+
+  useEffect(() => {
+    if (campaigns.length && !campaigns.some((c) => c.id === selectedId)) {
+      setSelectedId(campaigns[0].id);
+    }
+  }, [campaigns, selectedId]);
+
+  const memberStateRes = useResource<MemberGameStateResponse | null>(
+    () =>
+      open && isMember && activeCampaign && token
+        ? api.getMemberGameState(slug, activeCampaign.id, token)
+        : Promise.resolve(null),
+    [open, isMember, activeCampaign?.id, slug, token, stateRevision],
+  );
+
+  const historyRes = useResource(
+    () =>
+      open && isMember && activeCampaign && token
+        ? api.listMemberHistory(slug, activeCampaign.id, 1, 15, token)
+        : Promise.resolve({ items: [], pagination: { page: 1, limit: 15, totalItems: 0, totalPages: 0 } }),
+    [open, isMember, activeCampaign?.id, slug, token, stateRevision],
+  );
+
+  if (!activeCampaign) return null;
+
+  const primaryColor = activeCampaign.themeConfig?.primaryColor ?? "#E11D48";
+  const stagePrizes: StagePrizeItem[] = (activeCampaign.prizes ?? []).map((p) => ({
+    id: p.id,
+    label: p.label,
+    colorHex: p.colorHex,
+    imageUrl: p.imageUrl,
+    prizeType: p.prizeType,
+  }));
+
+  const wallet = memberStateRes.data?.wallet;
+  const pointsBalance = Number(memberStateRes.data?.pointsBalance ?? 0);
+
+  async function handlePlay() {
+    if (!isMember || !token || !activeCampaign || spinning) return;
+    setRevealedResult(null);
+    setPendingResult(null);
+    try {
+      const res = await api.playGame(slug, activeCampaign.id, makeKey("play"), token);
+      setPendingResult(res);
+      setSpinning(true);
+    } catch (err) {
+      message.error(translateGamificationError(err instanceof Error ? err.message : "INVALID_INPUT"));
+    }
+  }
+
+  function handleAnimationEnd() {
+    setSpinning(false);
+    if (pendingResult) {
+      setRevealedResult(pendingResult);
+      setStateRevision((r) => r + 1);
+    }
+  }
+
+  async function handleExchangeOneTurn() {
+    if (!token || !activeCampaign) return;
+    setExchangeBusy(true);
+    try {
+      const res = await api.exchangeTurns(slug, activeCampaign.id, 1, makeKey("exchange"), token);
+      message.success(`Đã đổi thêm ${res.turnsAdded} lượt chơi!`);
+      setConfirmExchange(false);
+      setStateRevision((r) => r + 1);
+    } catch (err) {
+      message.error(translateGamificationError(err instanceof Error ? err.message : "INVALID_INPUT"));
+    } finally {
+      setExchangeBusy(false);
+    }
+  }
+
+  const Stage =
+    activeCampaign.gameType === "SCRATCH_CARD"
+      ? ScratchCardStage
+      : activeCampaign.gameType === "GIFT_BOX"
+        ? GiftBoxStage
+        : LuckyWheelStage;
+
+  return (
+    <>
+      <Modal
+        open={open}
+        onCancel={onClose}
+        footer={null}
+        width={760}
+        title={
+          <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
+            <div className="flex items-center gap-2">
+              <Sparkle size={20} style={{ color: primaryColor }} />
+              <span className="font-bold">{activeCampaign.title}</span>
+            </div>
+            {campaigns.length > 1 ? (
+              <Select
+                size="small"
+                style={{ width: 220 }}
+                value={activeCampaign.id}
+                onChange={(v) => {
+                  setSelectedId(v);
+                  setRevealedResult(null);
+                }}
+                options={campaigns.map((c) => ({ value: c.id, label: c.title }))}
+              />
+            ) : null}
+          </div>
+        }
+      >
+        <Tabs
+          items={[
+            {
+              key: "play",
+              label: "Chơi ngay",
+              children: (
+                <div className="space-y-4">
+                  {isMember ? (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <Card size="small">
+                        <Statistic
+                          title="Lượt còn lại"
+                          value={wallet?.availableTurns ?? 0}
+                          prefix={<Ticket size={16} className="inline text-rose-500" />}
+                        />
+                      </Card>
+                      <Card size="small">
+                        <Statistic
+                          title="Điểm của bạn"
+                          value={pointsBalance}
+                          prefix={<Coins size={16} className="inline text-amber-500" />}
+                        />
+                      </Card>
+                      {activeCampaign.turnPointCost ? (
+                        <Card size="small" className="col-span-2 flex items-center justify-center sm:col-span-1">
+                          <Button
+                            block
+                            type="dashed"
+                            disabled={pointsBalance < activeCampaign.turnPointCost}
+                            onClick={() => setConfirmExchange(true)}
+                          >
+                            Đổi 1 lượt ({activeCampaign.turnPointCost}đ)
+                          </Button>
+                        </Card>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="Đăng nhập tài khoản thành viên để nhận lượt miễn phí và lưu phần thưởng."
+                      action={
+                        <Link to="/login" onClick={onClose}>
+                          <Button type="primary" size="small">Đăng nhập</Button>
+                        </Link>
+                      }
+                    />
+                  )}
+
+                  <div className="flex flex-col items-center rounded-2xl border border-amber-100 bg-gradient-to-b from-amber-50/70 to-white p-5">
+                    <Stage
+                      prizes={stagePrizes}
+                      winningPrizeId={pendingResult?.prizeId ?? null}
+                      spinning={spinning}
+                      disabled={!isMember || (wallet?.availableTurns ?? 0) <= 0}
+                      primaryColor={primaryColor}
+                      playLabel={
+                        !isMember
+                          ? "Đăng nhập để chơi"
+                          : (wallet?.availableTurns ?? 0) <= 0
+                            ? "Hết lượt chơi"
+                            : "Chơi ngay (1 lượt)"
+                      }
+                      onPlay={handlePlay}
+                      onAnimationEnd={handleAnimationEnd}
+                    />
+                  </div>
+
+                  {revealedResult ? (
+                    <Alert
+                      type={revealedResult.prizeType === "NO_PRIZE" ? "info" : "success"}
+                      showIcon
+                      icon={<Gift size={18} />}
+                      message={
+                        <Space>
+                          <span>
+                            {revealedResult.prizeType === "NO_PRIZE"
+                              ? `Kết quả: ${revealedResult.prizeLabel}`
+                              : `Chúc mừng! Bạn đã trúng: ${revealedResult.prizeLabel}`}
+                          </span>
+                          {revealedResult.wasPityTriggered ? <Tag color="purple">Bảo hiểm Pity</Tag> : null}
+                        </Space>
+                      }
+                      description={
+                        revealedResult.memberRewardId ? (
+                          <Link to={`/s/${slug}/rewards`} onClick={onClose} className="font-semibold underline">
+                            Mở kho quà của bạn để sử dụng ngay
+                          </Link>
+                        ) : null
+                      }
+                    />
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              key: "rules",
+              label: "Thể lệ & Giải thưởng",
+              children: (
+                <div className="space-y-4">
+                  {activeCampaign.rulesHtml ? (
+                    <Card size="small" title="Thể lệ chương trình">
+                      <RichTextContent html={activeCampaign.rulesHtml} />
+                    </Card>
+                  ) : null}
+                  <Card size="small" title="Danh sách giải thưởng">
+                    <List
+                      size="small"
+                      dataSource={activeCampaign.prizes ?? []}
+                      renderItem={(p) => (
+                        <List.Item>
+                          <Space>
+                            <span
+                              className="inline-block h-3.5 w-3.5 rounded-full border border-stone-200"
+                              style={{ backgroundColor: p.colorHex }}
+                            />
+                            <span className="font-medium">{p.label}</span>
+                            <Tag>{p.prizeType}</Tag>
+                          </Space>
+                        </List.Item>
+                      )}
+                    />
+                  </Card>
+                </div>
+              ),
+            },
+            ...(isMember
+              ? [
+                  {
+                    key: "history",
+                    label: "Lịch sử trúng",
+                    children: (
+                      <List
+                        size="small"
+                        loading={historyRes.loading}
+                        dataSource={historyRes.data?.items ?? []}
+                        locale={{ emptyText: "Bạn chưa có lượt chơi nào." }}
+                        renderItem={(item) => (
+                          <List.Item>
+                            <List.Item.Meta
+                              title={
+                                <Space>
+                                  <span>{item.prizeLabel}</span>
+                                  {item.wasPityTriggered ? <Tag color="purple">Pity</Tag> : null}
+                                </Space>
+                              }
+                              description={new Date(item.createdAt).toLocaleString("vi-VN")}
+                            />
+                            <Tag color={item.prizeType === "NO_PRIZE" ? "default" : "success"}>{item.prizeType}</Tag>
+                          </List.Item>
+                        )}
+                      />
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </Modal>
+
+      <ConfirmActionDialog
+        open={confirmExchange}
+        onOpenChange={setConfirmExchange}
+        title="Đổi điểm lấy lượt chơi?"
+        description={`Bạn sẽ dùng ${activeCampaign.turnPointCost ?? 0} điểm tích lũy để đổi thêm 1 lượt chơi cho "${activeCampaign.title}".`}
+        confirmLabel="Xác nhận đổi"
+        busy={exchangeBusy}
+        onConfirm={handleExchangeOneTurn}
+      />
+    </>
+  );
+}

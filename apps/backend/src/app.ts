@@ -18,6 +18,7 @@ import { merchantEventRoutes, publicStoreEventRoutes } from "./modules/merchants
 import { merchantCustomerRoutes } from "./modules/reporting/customers/customers.routes.js";
 import { merchantAnalyticsRoutes } from "./modules/reporting/analytics/analytics.routes.js";
 import { merchantChallengeRoutes, publicChallengeRoutes, memberChallengeRoutes } from "./modules/engagement/challenges/challenges.routes.js";
+import { merchantGamificationRoutes, publicGamificationRoutes, memberGamificationRoutes } from "./modules/engagement/gamification/gamification.routes.js";
 import { memberRefundRequestRoutes, orderRefundRequestRoutes, merchantRefundRequestRoutes } from "./modules/commerce/refunds/refunds.routes.js";
 import { memberProfileRoutes } from "./modules/platform/auth/member-profile.js";
 
@@ -39,9 +40,12 @@ app.use("/api/merchant/events", merchantEventRoutes);
 app.use("/api/merchant/customers", merchantCustomerRoutes);
 app.use("/api/merchant/analytics", merchantAnalyticsRoutes);
 app.use("/api/merchant/challenges", merchantChallengeRoutes);
+app.use("/api/merchant/gamification", merchantGamificationRoutes);
 app.use("/api/merchant/refund-requests", merchantRefundRequestRoutes);
 app.use("/api/public/stores", publicChallengeRoutes);
+app.use("/api/public/stores", publicGamificationRoutes);
 app.use("/api/member", memberChallengeRoutes);
+app.use("/api/member", memberGamificationRoutes);
 app.use("/api/member", memberProfileRoutes);
 app.use("/api/merchant/orders", merchantOrderReadRoutes);
 app.use("/api/merchant/loyalty", merchantLoyaltyRoutes);

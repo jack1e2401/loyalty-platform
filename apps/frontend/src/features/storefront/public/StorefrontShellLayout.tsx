@@ -23,6 +23,7 @@ import {
 } from "../shared/storefront-context";
 import { Breadcrumbs } from "../../../components/ui/Breadcrumbs";
 import { storefrontAccent } from "../shared/storefront-theme";
+import { StorefrontFloatingGameButton } from "../../gamification/StorefrontFloatingGameButton";
 import "../shared/storefront-theme.css";
 
 const storefrontApi = createStorefrontClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
@@ -247,6 +248,7 @@ function StorefrontChrome({ storageKey, data }: { storageKey: string; data: Stor
           </NavLink>
         ))}
       </nav>
+      <StorefrontFloatingGameButton slug={data.merchant.slug} />
     </div>
   );
 }

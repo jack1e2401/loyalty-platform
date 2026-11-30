@@ -1,4 +1,5 @@
 export type ChallengeType = "ORDER_COUNT" | "DAILY_CHECKIN" | "SPEND_TOTAL";
+export type ChallengeRewardMode = "POINTS" | "GAME_TURNS" | "BOTH";
 export type ChallengeStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
 export type ChallengeEffectiveStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ENDED" | "ARCHIVED";
 export type ChallengeRewardState = "IN_PROGRESS" | "WAITING_BUDGET" | "REWARDED" | "LIMIT_REACHED";
@@ -17,9 +18,14 @@ export interface ChallengeMilestoneDto {
   thresholdValue: string;
   title: string;
   description: string;
+  rewardPoints?: string;
+  rewardTurns?: number;
 }
 
-export type ChallengeMilestoneInput = Pick<ChallengeMilestoneDto, "thresholdValue" | "title" | "description">;
+export type ChallengeMilestoneInput = Pick<
+  ChallengeMilestoneDto,
+  "thresholdValue" | "title" | "description" | "rewardPoints" | "rewardTurns"
+>;
 
 export interface MerchantChallengeDto {
   id: number;
@@ -30,7 +36,11 @@ export interface MerchantChallengeDto {
   status: ChallengeStatus;
   effectiveStatus: ChallengeEffectiveStatus;
   targetValue: string;
+  rewardMode: ChallengeRewardMode;
   rewardPoints: string;
+  rewardTurns: number;
+  gameCampaignId: number | null;
+  requireConsecutive: boolean;
   budgetTotal: string;
   budgetSpent: string;
   budgetRemaining: string;
@@ -100,7 +110,11 @@ export interface CreateChallengeInput {
   description: string;
   type: ChallengeType;
   targetValue: string | number;
+  rewardMode?: ChallengeRewardMode;
   rewardPoints: string | number;
+  rewardTurns?: number;
+  gameCampaignId?: number | null;
+  requireConsecutive?: boolean;
   budgetTotal: string | number;
   maxRewardRecipients?: number | null;
   startsAt: string;
@@ -115,7 +129,11 @@ export interface UpdateChallengeInput {
   description?: string;
   type?: ChallengeType;
   targetValue?: string | number;
+  rewardMode?: ChallengeRewardMode;
   rewardPoints?: string | number;
+  rewardTurns?: number;
+  gameCampaignId?: number | null;
+  requireConsecutive?: boolean;
   budgetTotal?: string | number;
   maxRewardRecipients?: number | null;
   startsAt?: string;

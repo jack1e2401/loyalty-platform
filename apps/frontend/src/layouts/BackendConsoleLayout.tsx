@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowSquareOut,
   CaretDown,
   ChartBar,
   Gauge,
@@ -70,6 +69,7 @@ const merchantGroups = [
     links: [
       ["/merchant/events", "Sự kiện"],
       ["/merchant/challenges", "Nhiệm vụ"],
+      ["/merchant/gamification", "Minigame"],
     ],
   },
   {

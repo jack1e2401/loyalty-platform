@@ -48,6 +48,8 @@ import { ChallengeDetailPage } from "../features/challenges/ChallengeDetailPage"
 import { MerchantChallengesPage } from "../features/merchant/challenges/MerchantChallengesPage";
 import { MerchantChallengeDetailPage } from "../features/merchant/challenges/MerchantChallengeDetailPage";
 import { MerchantChallengeEditorPage } from "../features/merchant/challenges/MerchantChallengeEditorPage";
+import { MerchantGamificationPage } from "../features/merchant/gamification/MerchantGamificationPage";
+import { MerchantGamificationEditorPage } from "../features/merchant/gamification/MerchantGamificationEditorPage";
 import { MerchantRefundRequestsPage } from "../features/merchant/refunds/MerchantRefundRequestsPage";
 import { RewardsHubLayout } from "../features/storefront/RewardsHubLayout";
 
@@ -80,6 +82,9 @@ function BackendRoutes() {
           <Route path="challenges/new" element={<MerchantChallengeEditorPage />} />
           <Route path="challenges/:challengeId/edit" element={<MerchantChallengeEditorPage />} />
           <Route path="challenges/:challengeId" element={<MerchantChallengeDetailPage />} />
+          <Route path="gamification" element={<MerchantGamificationPage />} />
+          <Route path="gamification/new" element={<MerchantGamificationEditorPage />} />
+          <Route path="gamification/:campaignId/edit" element={<MerchantGamificationEditorPage />} />
           <Route path="refund-requests" element={<MerchantRefundRequestsPage />} />
           <Route path="orders" element={<MerchantOrders />} />
           <Route path="loyalty">

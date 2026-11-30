@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { createChallengesClient, translateChallengeError } from "../../../api/challenges-client";
-import type { ChallengeMilestoneInput, ChallengeType, CreateChallengeInput, MerchantChallengeDto, UpdateChallengeInput } from "../../../api/challenges-types";
+import { createGamificationClient } from "../../../api/gamification-client";
+import type { ChallengeMilestoneInput, ChallengeRewardMode, ChallengeType, CreateChallengeInput, MerchantChallengeDto, UpdateChallengeInput } from "../../../api/challenges-types";
 import { useResource } from "../../../api/useResource";
 import { Button, Card, ErrorState, Field, Input, LoadingState, PageHeader, Select, Textarea } from "../../../components/ui";
 import { useToken } from "../merchant-page-support";
@@ -12,8 +13,9 @@ import { ChallengeMilestoneEditor } from "./ChallengeMilestoneEditor";
 import { buildDefaultChallengeMilestones, reconcileChallengeMilestonesForTarget, validateChallengeMilestones } from "../../challenges/challenge-milestone-defaults";
 
 const api = createChallengesClient();
-type Form = { title: string; description: string; type: ChallengeType; targetValue: string; rewardPoints: string; budgetTotal: string; startsAt: string; endsAt: string; isFeatured: boolean; limited: boolean; recipientLimit: string };
-const empty: Form = { title: "", description: "", type: "ORDER_COUNT", targetValue: "1", rewardPoints: "1", budgetTotal: "1", startsAt: "", endsAt: "", isFeatured: false, limited: false, recipientLimit: "100" };
+const gameApi = createGamificationClient();
+type Form = { title: string; description: string; type: ChallengeType; targetValue: string; rewardMode: ChallengeRewardMode; rewardPoints: string; rewardTurns: string; gameCampaignId: string; requireConsecutive: boolean; budgetTotal: string; startsAt: string; endsAt: string; isFeatured: boolean; limited: boolean; recipientLimit: string };
+const empty: Form = { title: "", description: "", type: "ORDER_COUNT", targetValue: "1", rewardMode: "POINTS", rewardPoints: "1", rewardTurns: "1", gameCampaignId: "", requireConsecutive: false, budgetTotal: "1", startsAt: "", endsAt: "", isFeatured: false, limited: false, recipientLimit: "100" };
 
 function localInput(value: string) {
   const date = new Date(value);
@@ -42,7 +44,11 @@ function toForm(challenge: MerchantChallengeDto): Form {
     description: challenge.description,
     type: challenge.type,
     targetValue: challenge.targetValue,
+    rewardMode: challenge.rewardMode ?? "POINTS",
     rewardPoints: trimDecimal(challenge.rewardPoints),
+    rewardTurns: String(challenge.rewardTurns ?? 0),
+    gameCampaignId: challenge.gameCampaignId ? String(challenge.gameCampaignId) : "",
+    requireConsecutive: Boolean(challenge.requireConsecutive),
     budgetTotal: trimDecimal(challenge.budgetTotal),
     startsAt: localInput(challenge.startsAt),
     endsAt: localInput(challenge.endsAt),
@@ -54,8 +60,14 @@ function toForm(challenge: MerchantChallengeDto): Form {
 
 function validate(step: number, form: Form, existing?: MerchantChallengeDto, milestones: ChallengeMilestoneInput[] = []): string {
   if (step === 0 && !form.title.trim()) return "Vui lòng nhập tên nhiệm vụ.";
-  if (step === 1 && (!Number.isFinite(Number(form.targetValue)) || Number(form.targetValue) <= 0 || !Number.isFinite(Number(form.rewardPoints)) || Number(form.rewardPoints) <= 0)) {
-    return "Mục tiêu và điểm thưởng phải lớn hơn 0.";
+  if (step === 1) {
+    if (!Number.isFinite(Number(form.targetValue)) || Number(form.targetValue) <= 0 ||
+        (form.rewardMode !== "GAME_TURNS" && (!Number.isFinite(Number(form.rewardPoints)) || Number(form.rewardPoints) <= 0))) {
+      return "Mục tiêu và điểm thưởng phải lớn hơn 0.";
+    }
+    if (form.rewardMode !== "POINTS" && (!Number.isInteger(Number(form.rewardTurns)) || Number(form.rewardTurns) < 1)) {
+      return "Số lượt chơi thưởng phải là số nguyên dương.";
+    }
   }
   if (step === 2) {
     const startsAt = new Date(form.startsAt);
@@ -102,6 +114,11 @@ export function MerchantChallengeEditorPage() {
     () => isNew ? Promise.resolve(null) : api.getMerchantChallenge(id, token, 1, 20),
     [isNew, id, token],
   );
+  const gamesRes = useResource(
+    () => gameApi.listMerchantCampaigns({ limit: 50 }, token),
+    [token],
+  );
+  const gameCampaigns = gamesRes.data?.items ?? [];
   const challenge = resource.data?.challenge;
   const locked = Boolean(challenge?.lockedFields);
   const canIncreaseLimit = Boolean(challenge?.effectiveStatus === "ACTIVE" &&
@@ -170,10 +187,17 @@ export function MerchantChallengeEditorPage() {
       const limitPatch = maxRewardRecipients !== (challenge?.maxRewardRecipients ?? null) ? { maxRewardRecipients } : {};
       const budgetPatch = challenge && form.budgetTotal === trimDecimal(challenge.budgetTotal)
         ? {} : { budgetTotal: form.budgetTotal };
+      const rewardPayload = {
+        rewardMode: form.rewardMode,
+        rewardPoints: form.rewardMode === "GAME_TURNS" ? "0" : form.rewardPoints,
+        rewardTurns: form.rewardMode === "POINTS" ? 0 : Number(form.rewardTurns || 0),
+        gameCampaignId: form.rewardMode === "POINTS" || !form.gameCampaignId ? null : Number(form.gameCampaignId),
+        requireConsecutive: form.type === "DAILY_CHECKIN" ? form.requireConsecutive : false,
+      };
       const saved = isNew
         ? await api.createMerchantChallenge({
           title: form.title.trim(), description: form.description, type: form.type,
-          targetValue: form.targetValue, rewardPoints: form.rewardPoints, budgetTotal: form.budgetTotal,
+          targetValue: form.targetValue, ...rewardPayload, budgetTotal: form.budgetTotal,
           ...dates, isFeatured: form.isFeatured, milestones, maxRewardRecipients, status: "DRAFT",
         } satisfies CreateChallengeInput, token)
         : await api.updateMerchantChallenge(id, (locked ? {
@@ -181,7 +205,7 @@ export function MerchantChallengeEditorPage() {
           endsAt: dates.endsAt, isFeatured: form.isFeatured, milestones, ...limitPatch,
         } : {
           title: form.title.trim(), description: form.description, type: form.type,
-          targetValue: form.targetValue, rewardPoints: form.rewardPoints, ...budgetPatch,
+          targetValue: form.targetValue, ...rewardPayload, ...budgetPatch,
           ...dates, isFeatured: form.isFeatured, milestones, ...limitPatch,
         }) satisfies UpdateChallengeInput, token);
       navigate(`/merchant/challenges/${saved.challenge.id}`);
@@ -222,11 +246,37 @@ export function MerchantChallengeEditorPage() {
           {step === 1 && <>
             {milestoneNotice && <p className="rounded-2xl border border-[#dfe9d9] bg-[#f5f8f2] px-4 py-3 text-sm leading-6 text-[#526755]">{milestoneNotice}</p>}
             <Field label="Loại nhiệm vụ"><Select disabled={locked} value={form.type} onChange={(event) => updateType(event.target.value as ChallengeType)}><option value="ORDER_COUNT">Số đơn hàng</option><option value="DAILY_CHECKIN">Điểm danh hằng ngày</option><option value="SPEND_TOTAL">Tổng chi tiêu</option></Select></Field>
+            {form.type === "DAILY_CHECKIN" && (
+              <label className="flex min-h-11 items-center gap-3 rounded-2xl border border-[#e5ebe2] px-4 text-sm font-semibold text-[#435748]">
+                <input className="size-4 accent-[#315e3d]" type="checkbox" disabled={locked} checked={form.requireConsecutive} onChange={(event) => update("requireConsecutive", event.target.checked)} />
+                Yêu cầu điểm danh liên tiếp (đứt chuỗi sẽ tính lại từ 1)
+              </label>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Mục tiêu"><Input disabled={locked} type="number" min="1" step="1" value={form.targetValue} onChange={(event) => updateTarget(event.target.value)} /></Field>
-              <Field label="Điểm thưởng cuối nhiệm vụ"><Input disabled={locked} type="number" min="0.000000000001" step="any" value={form.rewardPoints} onChange={(event) => update("rewardPoints", event.target.value)} /></Field>
+              <Field label="Hình thức phần thưởng">
+                <Select disabled={locked} value={form.rewardMode} onChange={(event) => update("rewardMode", event.target.value as ChallengeRewardMode)}>
+                  <option value="POINTS">Chỉ thưởng điểm</option>
+                  <option value="GAME_TURNS">Chỉ thưởng lượt chơi minigame</option>
+                  <option value="BOTH">Cả điểm và lượt chơi minigame</option>
+                </Select>
+              </Field>
+              {form.rewardMode !== "GAME_TURNS" && (
+                <Field label="Điểm thưởng cuối nhiệm vụ"><Input disabled={locked} type="number" min="0.000000000001" step="any" value={form.rewardPoints} onChange={(event) => update("rewardPoints", event.target.value)} /></Field>
+              )}
+              {form.rewardMode !== "POINTS" && (
+                <>
+                  <Field label="Số lượt chơi thưởng"><Input disabled={locked} type="number" min="1" step="1" value={form.rewardTurns} onChange={(event) => update("rewardTurns", event.target.value)} /></Field>
+                  <Field label="Chiến dịch minigame nhận lượt">
+                    <Select disabled={locked} value={form.gameCampaignId} onChange={(event) => update("gameCampaignId", event.target.value)}>
+                      <option value="">Tự động chọn minigame nổi bật đang chạy</option>
+                      {gameCampaigns.map((g) => <option key={g.id} value={String(g.id)}>{g.title}</option>)}
+                    </Select>
+                  </Field>
+                </>
+              )}
             </div>
-            <p className="rounded-2xl bg-[#f5f8f2] px-4 py-3 text-sm leading-6 text-[#5f7063]">Thành viên chỉ nhận điểm thưởng sau khi hoàn thành toàn bộ mục tiêu.</p>
+            <p className="rounded-2xl bg-[#f5f8f2] px-4 py-3 text-sm leading-6 text-[#5f7063]">Có thể cấu hình thưởng từng mốc riêng ở bước Các mốc hoặc trao thưởng khi hoàn thành toàn bộ mục tiêu.</p>
           </>}
 
           {step === 2 && <>
