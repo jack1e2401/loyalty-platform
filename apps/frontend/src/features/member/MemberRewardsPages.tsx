@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ClockCounterClockwise, Gift } from "@phosphor-icons/react";
 import { useAuthSession } from "../../api/auth-session";
 import { translateApiError } from "../../api/commerce-http";
 import type { MemberVoucherStatus, VoucherDefinitionDto } from "../../api/commerce-types";
@@ -8,8 +7,10 @@ import { useResource } from "../../api/useResource";
 import { Button, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/ui";
 import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
 import { commerce, useMerchantContext } from "./member-context";
+import { MobileCardSlideshow } from "./MobileCardSlideshow";
 import { RewardHistoryCard, VoucherDefinitionCard } from "./VoucherCards";
 
+type RewardPageTab = "catalog" | "history";
 type RewardHistoryFilter = "ALL" | "PENDING_FULFILLMENT" | "FULFILLED" | "CANCELLED";
 
 function createIdempotencyKey() {
@@ -18,12 +19,15 @@ function createIdempotencyKey() {
     : `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function MemberRewards() {
+export function MemberRewards({ defaultTab = "catalog" }: { defaultTab?: RewardPageTab } = {}) {
   const { merchantId, basePath } = useMerchantContext();
   const { accessToken, user } = useAuthSession();
   const location = useLocation();
   const navigate = useNavigate();
   const isMember = user?.role === "MEMBER" && Boolean(accessToken);
+
+  const [activeTab, setActiveTab] = useState<RewardPageTab>(defaultTab);
+  const [statusFilter, setStatusFilter] = useState<RewardHistoryFilter>("ALL");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [pendingRedeem, setPendingRedeem] = useState<VoucherDefinitionDto | null>(null);
   const [actionError, setActionError] = useState("");
@@ -54,10 +58,26 @@ export function MemberRewards() {
     [merchantId, isMember, accessToken],
   );
 
-  const pendingCount = useMemo(
-    () => (ownedRewards.data ?? []).filter((item) => item.status === "PENDING_FULFILLMENT").length,
-    [ownedRewards.data],
-  );
+  const historyItems = ownedRewards.data ?? [];
+  const counts = useMemo(() => {
+    const map: Record<RewardHistoryFilter, number> = {
+      ALL: historyItems.length,
+      PENDING_FULFILLMENT: 0,
+      FULFILLED: 0,
+      CANCELLED: 0,
+    };
+    for (const item of historyItems) {
+      if (item.status === "PENDING_FULFILLMENT") map.PENDING_FULFILLMENT += 1;
+      else if (item.status === "FULFILLED") map.FULFILLED += 1;
+      else if (item.status === "CANCELLED") map.CANCELLED += 1;
+    }
+    return map;
+  }, [historyItems]);
+
+  const filteredHistory = useMemo(() => {
+    if (statusFilter === "ALL") return historyItems;
+    return historyItems.filter((item) => item.status === (statusFilter as MemberVoucherStatus));
+  }, [historyItems, statusFilter]);
 
   function requestRedeem(definition: VoucherDefinitionDto) {
     if (!isMember || !accessToken) {
@@ -123,21 +143,47 @@ export function MemberRewards() {
     );
   }
 
+  const filterOptions: Array<{ key: RewardHistoryFilter; label: string }> = [
+    { key: "ALL", label: `Tất cả (${counts.ALL})` },
+    { key: "PENDING_FULFILLMENT", label: `Chờ nhận (${counts.PENDING_FULFILLMENT})` },
+    { key: "FULFILLED", label: `Đã nhận (${counts.FULFILLED})` },
+    { key: "CANCELLED", label: `Đã hủy (${counts.CANCELLED})` },
+  ];
+
   return (
     <>
-      <PageHeader
-        title="Đổi quà"
-        action={
-          isMember ? (
-            <Button asChild variant="outline" size="sm">
-              <Link to={`${basePath}/rewards/history`}>
-                <ClockCounterClockwise size={15} aria-hidden="true" />
-                Lịch sử đổi quà{pendingCount > 0 ? ` (${pendingCount} chờ nhận)` : ""}
-              </Link>
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Đổi quà" />
+
+      {isMember && (
+        <div role="tablist" aria-label="Chế độ xem đổi quà" className="mb-5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "catalog"}
+            onClick={() => setActiveTab("catalog")}
+            className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "catalog"
+                ? "bg-[#315e3c] text-white"
+                : "border border-[#dbe3d9] bg-white text-[#42584a] hover:bg-[#edf4e9]"
+            }`}
+          >
+            Quà có thể đổi ({catalog.data?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "history"}
+            onClick={() => setActiveTab("history")}
+            className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "history"
+                ? "bg-[#315e3c] text-white"
+                : "border border-[#dbe3d9] bg-white text-[#42584a] hover:bg-[#edf4e9]"
+            }`}
+          >
+            Lịch sử đổi quà{counts.PENDING_FULFILLMENT > 0 ? ` (${counts.PENDING_FULFILLMENT} chờ nhận)` : ` (${counts.ALL})`}
+          </button>
+        </div>
+      )}
 
       {actionError && (
         <div role="alert" className="mb-4 rounded-xl bg-[#fee2e2] p-3 text-sm text-[#a4473a]">
@@ -147,48 +193,101 @@ export function MemberRewards() {
       {notice && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e8f1e2] p-3 text-sm text-[#357044]">
           <p className="break-words">{notice}</p>
-          <Link to={`${basePath}/rewards/history`} className="font-semibold underline underline-offset-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("history")}
+            className="font-semibold underline underline-offset-2"
+          >
             Xem lịch sử đổi quà
-          </Link>
+          </button>
         </div>
       )}
 
-      {isMember && wallet.data && (
-        <p className="mb-5 text-sm font-semibold break-words">
-          Điểm khả dụng tại cửa hàng này:{" "}
-          <span className="tabular-nums">{wallet.data.availablePoints.toLocaleString("vi-VN")}</span>
-        </p>
-      )}
+      {activeTab === "catalog" || !isMember ? (
+        <>
+          {isMember && wallet.data && (
+            <p className="mb-5 text-sm font-semibold break-words">
+              Điểm khả dụng tại cửa hàng này:{" "}
+              <span className="tabular-nums">{wallet.data.availablePoints.toLocaleString("vi-VN")}</span>
+            </p>
+          )}
 
-      {!catalog.data?.length ? (
-        <EmptyState
-          title="Chưa có quà tặng"
-          description="Cửa hàng chưa mở đổi quà tặng nào vào lúc này."
-          action={
-            <Button asChild variant="outline">
-              <Link to={`${basePath}/vouchers`}>Xem ưu đãi giảm giá</Link>
-            </Button>
-          }
-        />
+          {!catalog.data?.length ? (
+            <EmptyState
+              title="Chưa có quà tặng"
+              description="Cửa hàng chưa mở đổi quà tặng nào vào lúc này."
+              action={
+                <Button asChild variant="outline">
+                  <Link to={`${basePath}/vouchers`}>Xem ưu đãi giảm giá</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <MobileCardSlideshow
+              items={catalog.data}
+              getKey={(item) => item.id}
+              label="Danh sách quà tặng có thể đổi"
+              renderItem={(reward) => {
+                const outOfStock = reward.availableQuantity !== null && reward.availableQuantity <= 0;
+                const canRedeem = Boolean(
+                  wallet.data && wallet.data.availablePoints >= reward.pointsCost && !outOfStock,
+                );
+                return (
+                  <VoucherDefinitionCard
+                    voucher={reward}
+                    busy={busyId === reward.id}
+                    disabled={busyId !== null || (isMember && !canRedeem)}
+                    canRedeem={isMember ? canRedeem : true}
+                    onRedeem={() => requestRedeem(reward)}
+                  />
+                );
+              }}
+            />
+          )}
+        </>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {catalog.data.map((reward) => {
-            const outOfStock = reward.availableQuantity !== null && reward.availableQuantity <= 0;
-            const canRedeem = Boolean(
-              wallet.data && wallet.data.availablePoints >= reward.pointsCost && !outOfStock,
-            );
-            return (
-              <VoucherDefinitionCard
-                key={reward.id}
-                voucher={reward}
-                busy={busyId === reward.id}
-                disabled={busyId !== null || (isMember && !canRedeem)}
-                canRedeem={isMember ? canRedeem : true}
-                onRedeem={() => requestRedeem(reward)}
-              />
-            );
-          })}
-        </div>
+        <>
+          <div role="tablist" aria-label="Lọc trạng thái quà tặng" className="mb-5 flex flex-wrap gap-2">
+            {filterOptions.map((opt) => {
+              const active = statusFilter === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(opt.key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[#315e3c] text-white"
+                      : "border border-[#dbe3d9] bg-white text-[#42584a] hover:bg-[#edf4e9]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {!filteredHistory.length ? (
+            <EmptyState
+              title={statusFilter === "ALL" ? "Bạn chưa đổi quà nào" : "Không có quà ở trạng thái này"}
+              description="Các phần quà bạn đổi bằng điểm và tiến trình cửa hàng trao quà sẽ hiển thị tại đây."
+              action={
+                <Button type="button" variant="outline" onClick={() => setActiveTab("catalog")}>
+                  Khám phá quà tặng
+                </Button>
+              }
+            />
+          ) : (
+            <MobileCardSlideshow
+              items={filteredHistory}
+              getKey={(item) => item.id}
+              label="Lịch sử đổi quà của bạn"
+              renderItem={(reward) => <RewardHistoryCard reward={reward} />}
+            />
+          )}
+        </>
       )}
 
       <ConfirmActionDialog
@@ -211,104 +310,5 @@ export function MemberRewards() {
 }
 
 export function MemberRewardHistory() {
-  const { merchantId, basePath } = useMerchantContext();
-  const { accessToken, user } = useAuthSession();
-  const isMember = user?.role === "MEMBER" && Boolean(accessToken);
-  const [statusFilter, setStatusFilter] = useState<RewardHistoryFilter>("ALL");
-
-  const resource = useResource(
-    () =>
-      isMember && accessToken
-        ? commerce
-            .listMemberVouchers(merchantId, accessToken)
-            .then((response) => response.vouchers.filter((item) => item.type === "REWARD"))
-        : Promise.resolve([]),
-    [merchantId, isMember, accessToken],
-  );
-
-  const items = resource.data ?? [];
-  const counts = useMemo(() => {
-    const map: Record<RewardHistoryFilter, number> = {
-      ALL: items.length,
-      PENDING_FULFILLMENT: 0,
-      FULFILLED: 0,
-      CANCELLED: 0,
-    };
-    for (const item of items) {
-      if (item.status === "PENDING_FULFILLMENT") map.PENDING_FULFILLMENT += 1;
-      else if (item.status === "FULFILLED") map.FULFILLED += 1;
-      else if (item.status === "CANCELLED") map.CANCELLED += 1;
-    }
-    return map;
-  }, [items]);
-
-  const filtered = useMemo(() => {
-    if (statusFilter === "ALL") return items;
-    return items.filter((item) => item.status === (statusFilter as MemberVoucherStatus));
-  }, [items, statusFilter]);
-
-  if (resource.loading) return <LoadingState cards={2} />;
-  if (resource.error) return <ErrorState message={resource.error} retry={resource.reload} />;
-
-  const filterOptions: Array<{ key: RewardHistoryFilter; label: string }> = [
-    { key: "ALL", label: `Tất cả (${counts.ALL})` },
-    { key: "PENDING_FULFILLMENT", label: `Chờ nhận (${counts.PENDING_FULFILLMENT})` },
-    { key: "FULFILLED", label: `Đã nhận (${counts.FULFILLED})` },
-    { key: "CANCELLED", label: `Đã hủy (${counts.CANCELLED})` },
-  ];
-
-  return (
-    <>
-      <PageHeader
-        title="Lịch sử đổi quà"
-        action={
-          <Button asChild variant="outline" size="sm">
-            <Link to={`${basePath}/rewards`}>
-              <Gift size={15} aria-hidden="true" /> Đổi thêm quà
-            </Link>
-          </Button>
-        }
-      />
-
-      <div role="tablist" aria-label="Lọc trạng thái quà tặng" className="mb-5 flex flex-wrap gap-2">
-        {filterOptions.map((opt) => {
-          const active = statusFilter === opt.key;
-          return (
-            <button
-              key={opt.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setStatusFilter(opt.key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                active
-                  ? "bg-[#315e3c] text-white"
-                  : "border border-[#dbe3d9] bg-white text-[#42584a] hover:bg-[#edf4e9]"
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {!filtered.length ? (
-        <EmptyState
-          title={statusFilter === "ALL" ? "Bạn chưa đổi quà nào" : "Không có quà ở trạng thái này"}
-          description="Các phần quà bạn đổi bằng điểm và tiến trình cửa hàng trao quà sẽ hiển thị tại đây."
-          action={
-            <Button asChild variant="outline">
-              <Link to={`${basePath}/rewards`}>Khám phá quà tặng</Link>
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {filtered.map((reward) => (
-            <RewardHistoryCard key={reward.id} reward={reward} />
-          ))}
-        </div>
-      )}
-    </>
-  );
+  return <MemberRewards defaultTab="history" />;
 }

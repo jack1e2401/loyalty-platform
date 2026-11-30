@@ -11,6 +11,7 @@ import { MemberMascot } from "./MemberMascot";
 import { MemberLoyaltyPolicyDialog } from "./MemberLoyaltyPolicyDialog";
 import { LoyaltyWalletContent } from "./LoyaltyWalletContent";
 import { commerce, useMerchantContext } from "./member-context";
+import { MobileCardSlideshow } from "./MobileCardSlideshow";
 import { OwnedVoucherCard, VoucherDefinitionCard } from "./VoucherCards";
 
 type OwnedDiscountFilter = "ALL" | "AVAILABLE" | "OTHER";
@@ -207,15 +208,17 @@ export function MemberVouchers() {
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {catalog.data.map((voucher) => {
+          <MobileCardSlideshow
+            items={catalog.data}
+            getKey={(voucher) => voucher.id}
+            label="Ưu đãi có thể đổi"
+            renderItem={(voucher) => {
               const outOfStock = voucher.availableQuantity !== null && voucher.availableQuantity <= 0;
               const canRedeem = Boolean(
                 wallet.data && wallet.data.availablePoints >= voucher.pointsCost && !outOfStock,
               );
               return (
                 <VoucherDefinitionCard
-                  key={voucher.id}
                   voucher={voucher}
                   busy={busyId === voucher.id}
                   disabled={busyId !== null || (isMember && !canRedeem)}
@@ -223,8 +226,8 @@ export function MemberVouchers() {
                   onRedeem={() => requestRedeem(voucher)}
                 />
               );
-            })}
-          </div>
+            }}
+          />
         )}
       </section>
       {isMember && (
@@ -275,15 +278,17 @@ export function MemberVouchers() {
               }
             />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {filteredOwned.map((voucher) => (
+            <MobileCardSlideshow
+              items={filteredOwned}
+              getKey={(voucher) => voucher.id}
+              label="Ví voucher của bạn"
+              renderItem={(voucher) => (
                 <OwnedVoucherCard
-                  key={voucher.id}
                   voucher={voucher}
                   useHref={`${basePath}/products`}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </section>
       )}

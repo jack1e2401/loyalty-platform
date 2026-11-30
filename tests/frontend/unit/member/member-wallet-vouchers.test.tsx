@@ -434,15 +434,22 @@ describe("Member wallet & vouchers experience", () => {
     renderMemberPage("/member/7/rewards", <MemberRewards />);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument());
     expect(screen.queryByText("Giảm 20k")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Lịch sử đổi quà \(1 chờ nhận\)/i })).toBeInTheDocument();
-    cleanup();
 
-    renderMemberPage("/member/7/rewards/history", <MemberRewardHistory />);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument();
+    const historyTab = screen.getByRole("tab", { name: /Lịch sử đổi quà \(1 chờ nhận\)/i });
+    expect(historyTab).toBeInTheDocument();
+    fireEvent.click(historyTab);
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Ly giữ nhiệt" })).toBeInTheDocument();
     expect(screen.getByText(/Đã trao tại quầy/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xem thẻ 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xem thẻ 2" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Đã nhận (1)" }));
     expect(screen.queryByRole("heading", { name: "Ly giữ nhiệt" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument();
+    cleanup();
+
+    renderMemberPage("/member/7/rewards/history", <MemberRewardHistory />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bình nước" })).toBeInTheDocument());
   });
 });

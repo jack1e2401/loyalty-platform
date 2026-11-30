@@ -14,10 +14,7 @@ export function RewardsHubLayout() {
   const tabs = [
     { path: `${shell.basePath}/challenges`, label: "Nhiệm vụ", prefix: true },
     { path: `${shell.basePath}/vouchers`, label: "Ưu đãi", prefix: false },
-    { path: `${shell.basePath}/rewards`, label: "Đổi quà", prefix: false },
-    ...(isMember
-      ? [{ path: `${shell.basePath}/rewards/history`, label: "Lịch sử đổi quà", prefix: false }]
-      : []),
+    { path: `${shell.basePath}/rewards`, label: "Đổi quà", prefix: true },
   ];
   const detail = /^\/s\/[^/]+\/challenges\/[^/]+/.test(pathname);
   return (
