@@ -45,15 +45,15 @@ export function MerchantEventsTable({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold text-[#1f3829]">{item.title}</div>
-              <div className="mt-0.5 flex items-center gap-1 text-xs text-[#607567]">
-                <MapPin size={13} className="shrink-0" />
+              <div className="truncate text-[15px] font-semibold text-[#1f3829]">{item.title}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#556b5d]">
+                <MapPin size={14} className="shrink-0" />
                 <span className="truncate">
                   {item.locationName}
                   {item.locationAddress ? ` · ${item.locationAddress}` : ""}
                 </span>
               </div>
-              {snippet && <p className="mt-1 line-clamp-1 text-xs text-[#738879]">{snippet}</p>}
+              {snippet && <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-[#667c6e]">{snippet}</p>}
             </div>
           </Flex>
         );
@@ -62,9 +62,9 @@ export function MerchantEventsTable({
     {
       title: "Thời gian",
       key: "schedule",
-      width: 220,
+      width: 240,
       render: (_, item) => (
-        <span className="text-xs font-medium text-[#354c3d]">{formatEventSchedule(item.startAt, item.endAt)}</span>
+        <span className="text-[13.5px] font-medium text-[#354c3d]">{formatEventSchedule(item.startAt, item.endAt)}</span>
       ),
     },
     {
@@ -86,9 +86,8 @@ export function MerchantEventsTable({
       render: (_, item) => {
         const publicUrl = storeSlug ? `/s/${storeSlug}/events/${item.slug}` : null;
         return (
-          <Space size={6} wrap>
+          <Space size={8} wrap>
             <Button
-              size="small"
               type={item.status === "DRAFT" ? "primary" : "default"}
               disabled={busy}
               onClick={() => onTogglePublish(item)}
@@ -97,8 +96,7 @@ export function MerchantEventsTable({
             </Button>
             <Tooltip title="Chỉnh sửa">
               <Button
-                size="small"
-                icon={<PencilSimple size={14} />}
+                icon={<PencilSimple size={15} />}
                 disabled={busy}
                 aria-label="Chỉnh sửa"
                 onClick={() => onEdit(item)}
@@ -109,8 +107,7 @@ export function MerchantEventsTable({
             {item.status === "PUBLISHED" && publicUrl && (
               <Tooltip title="Xem trang công khai">
                 <Button
-                  size="small"
-                  icon={<ArrowSquareOut size={14} />}
+                  icon={<ArrowSquareOut size={15} />}
                   href={publicUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -121,9 +118,8 @@ export function MerchantEventsTable({
             {item.status === "DRAFT" && (
               <Tooltip title="Xóa bản nháp">
                 <Button
-                  size="small"
                   danger
-                  icon={<Trash size={14} />}
+                  icon={<Trash size={15} />}
                   disabled={busy}
                   aria-label="Xóa"
                   onClick={() => onDelete(item)}
