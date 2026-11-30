@@ -45,6 +45,8 @@ const productSeeds = [
   { sku: "DEMO-CROISSANT-01", name: "Croissant bơ", categorySlug: "banh-tuoi", description: "Croissant nhiều lớp, nướng vàng mỗi sáng.", price: 69_000, stock: 16, kind: "SALE" as const, imageUrl: photo.croissant, altText: "Croissant vàng trên đĩa, ảnh Unsplash." },
   { sku: "DEMO-ALMOND-01", name: "Bánh bơ hạnh nhân", categorySlug: "banh-tuoi", description: "Bánh mềm thơm bơ, phủ hạnh nhân nướng.", price: 79_000, stock: 12, kind: "SALE" as const, imageUrl: photo.pastry, altText: "Bánh ngọt dùng cùng cà phê, ảnh Unsplash." },
   { sku: "DEMO-REWARD-PHIN", name: "Phin Hikari phiên bản mini", categorySlug: null, description: "Bộ phin nhỏ gọn dành cho phần thưởng hội viên.", price: 139_000, stock: 8, kind: "REWARD" as const, imageUrl: photo.cup, altText: "Ly và dụng cụ pha cà phê, ảnh Unsplash." },
+  { sku: "DEMO-REWARD-TUMBLER", name: "Bình giữ nhiệt Hikari 500ml", categorySlug: null, description: "Bình giữ nhiệt thép không gỉ khắc logo Hikari.", price: 220_000, stock: 4, kind: "REWARD" as const, imageUrl: photo.cup, altText: "Bình giữ nhiệt Hikari phiên bản hội viên." },
+  { sku: "DEMO-REWARD-TOTE", name: "Túi vải Canvas Hikari", categorySlug: null, description: "Túi canvas dày dặn dùng hằng ngày.", price: 150_000, stock: 15, kind: "REWARD" as const, imageUrl: photo.beans, altText: "Túi vải canvas Hikari màu kem." },
 ] as const;
 
 const memberSeeds = [
@@ -265,15 +267,22 @@ async function main(): Promise<void> {
     });
 
     const voucherSpecs = [
-      { title: "DEMO · Giảm 20.000đ", type: "DISCOUNT" as const, pointsCost: 150, discountAmount: "20000", rewardDescription: null, rewardProductId: null },
-      { title: "DEMO · Tặng phin Hikari mini", type: "REWARD" as const, pointsCost: 450, discountAmount: null, rewardDescription: "Đổi điểm nhận một bộ phin mini tại quầy.", rewardProductId: products.get("DEMO-REWARD-PHIN")!.id },
+      { title: "DEMO · Giảm 20.000đ", type: "DISCOUNT" as const, pointsCost: 150, discountAmount: "20000", rewardDescription: null, rewardProductId: null, isActive: true },
+      { title: "DEMO · Giảm 35.000đ hóa đơn", type: "DISCOUNT" as const, pointsCost: 260, discountAmount: "35000", rewardDescription: null, rewardProductId: null, isActive: true },
+      { title: "DEMO · Giảm 50.000đ đơn lớn", type: "DISCOUNT" as const, pointsCost: 380, discountAmount: "50000", rewardDescription: null, rewardProductId: null, isActive: true },
+      { title: "DEMO · Giảm 10.000đ buổi sáng", type: "DISCOUNT" as const, pointsCost: 80, discountAmount: "10000", rewardDescription: null, rewardProductId: null, isActive: true },
+      { title: "DEMO · Giảm 100.000đ (Tạm dừng)", type: "DISCOUNT" as const, pointsCost: 700, discountAmount: "100000", rewardDescription: null, rewardProductId: null, isActive: false },
+      { title: "DEMO · Tặng phin Hikari mini", type: "REWARD" as const, pointsCost: 450, discountAmount: null, rewardDescription: "Đổi điểm nhận một bộ phin mini tại quầy.", rewardProductId: products.get("DEMO-REWARD-PHIN")!.id, isActive: true },
+      { title: "DEMO · Bình giữ nhiệt Hikari 500ml", type: "REWARD" as const, pointsCost: 900, discountAmount: null, rewardDescription: "Bình giữ nhiệt thép không gỉ phiên bản hội viên.", rewardProductId: products.get("DEMO-REWARD-TUMBLER")!.id, isActive: true },
+      { title: "DEMO · Túi vải Canvas Hikari", type: "REWARD" as const, pointsCost: 600, discountAmount: null, rewardDescription: "Túi canvas dày dặn mang đi làm hoặc đi học.", rewardProductId: products.get("DEMO-REWARD-TOTE")!.id, isActive: true },
+      { title: "DEMO · Bộ 3 gói Cold Brew dùng thử", type: "REWARD" as const, pointsCost: 300, discountAmount: null, rewardDescription: "Nhận trực tiếp tại quầy pha chế Hikari.", rewardProductId: null, isActive: true },
     ];
     const vouchers = new Map<string, { id: number; type: "DISCOUNT" | "REWARD"; title: string; pointsCost: number; discountAmount: Prisma.Decimal | null; rewardDescription: string | null; rewardProductId: number | null }>();
     for (const voucher of voucherSpecs) {
       const existing = await tx.voucherDefinition.findFirst({ where: { merchantId: merchant.id, title: voucher.title }, select: { id: true } });
       const row = existing
-        ? await tx.voucherDefinition.update({ where: { id: existing.id }, data: { ...voucher, merchantId: merchant.id, isActive: true }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } })
-        : await tx.voucherDefinition.create({ data: { ...voucher, merchantId: merchant.id, isActive: true }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } });
+        ? await tx.voucherDefinition.update({ where: { id: existing.id }, data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } })
+        : await tx.voucherDefinition.create({ data: { ...voucher, merchantId: merchant.id }, select: { id: true, type: true, title: true, pointsCost: true, discountAmount: true, rewardDescription: true, rewardProductId: true } });
       vouchers.set(row.title, row);
     }
 
@@ -443,7 +452,8 @@ async function main(): Promise<void> {
           data: { tierId: tier.id, qualificationProgress, lastResetCycleYear: 2026, lastResetAt },
         });
       }
-      const redemptionCost = spec.email === memberSeeds[1].email ? 150 : 0;
+      const redemptionCost =
+        spec.email === memberSeeds[1].email ? 980 : spec.email === memberSeeds[2].email ? 1430 : 0;
       const balanceAfterRedemption = lifetimeAfterOrder.sub(redemptionCost);
       const wallet = await tx.loyaltyWallet.upsert({
         where: { membershipId: member.membershipId },
@@ -543,25 +553,114 @@ async function main(): Promise<void> {
       });
     }
 
-    const discount = vouchers.get("DEMO · Giảm 20.000đ")!;
     const silver = demoMembers.get(memberSeeds[1].email)!;
-    let memberVoucher = await tx.memberVoucher.findFirst({ where: { membershipId: silver.membershipId, definitionId: discount.id }, select: { id: true } });
-    if (!memberVoucher) {
-      memberVoucher = await tx.memberVoucher.create({
+    const gold = demoMembers.get(memberSeeds[2].email)!;
+
+    const ensureMemberVoucher = async (input: {
+      membershipId: number;
+      definitionTitle: string;
+      status: "AVAILABLE" | "USED" | "PENDING_FULFILLMENT" | "FULFILLED" | "CANCELLED";
+      redeemedAt: Date;
+      usedAt?: Date;
+      fulfilledAt?: Date;
+      note?: string;
+      cancelledAt?: Date;
+      cancellationReason?: string;
+    }) => {
+      const def = vouchers.get(input.definitionTitle)!;
+      const existing = await tx.memberVoucher.findFirst({
+        where: { membershipId: input.membershipId, definitionId: def.id, status: input.status },
+        select: { id: true },
+      });
+      if (existing) return existing;
+      return tx.memberVoucher.create({
         data: {
-          membershipId: silver.membershipId,
-          definitionId: discount.id,
-          snapshotType: "DISCOUNT",
-          snapshotTitle: discount.title,
-          snapshotPointsCost: discount.pointsCost,
-          snapshotDiscountAmount: discount.discountAmount,
-          snapshotRewardDescription: discount.rewardDescription,
-          status: "AVAILABLE",
-          redeemedAt: addDays(-3),
+          membershipId: input.membershipId,
+          definitionId: def.id,
+          snapshotType: def.type,
+          snapshotTitle: def.title,
+          snapshotPointsCost: def.pointsCost,
+          snapshotDiscountAmount: def.discountAmount,
+          snapshotRewardDescription: def.rewardDescription,
+          rewardProductIdSnapshot: def.rewardProductId,
+          status: input.status,
+          redeemedAt: input.redeemedAt,
+          usedAt: input.usedAt ?? null,
+          fulfilledAt: input.fulfilledAt ?? null,
+          fulfillmentNote: input.note ?? null,
+          cancelledAt: input.cancelledAt ?? null,
+          cancelReason: input.cancellationReason ?? null,
         },
         select: { id: true },
       });
-    }
+    };
+
+    const discount = vouchers.get("DEMO · Giảm 20.000đ")!;
+    const memberVoucher = await ensureMemberVoucher({
+      membershipId: silver.membershipId,
+      definitionTitle: discount.title,
+      status: "AVAILABLE",
+      redeemedAt: addDays(-3),
+    });
+    await ensureMemberVoucher({
+      membershipId: silver.membershipId,
+      definitionTitle: "DEMO · Giảm 10.000đ buổi sáng",
+      status: "USED",
+      redeemedAt: addDays(-3),
+      usedAt: addDays(-2),
+    });
+    await ensureMemberVoucher({
+      membershipId: silver.membershipId,
+      definitionTitle: "DEMO · Tặng phin Hikari mini",
+      status: "PENDING_FULFILLMENT",
+      redeemedAt: addDays(-1),
+    });
+    await ensureMemberVoucher({
+      membershipId: silver.membershipId,
+      definitionTitle: "DEMO · Bộ 3 gói Cold Brew dùng thử",
+      status: "FULFILLED",
+      redeemedAt: addDays(-3),
+      fulfilledAt: addDays(-2),
+      note: "Đã trao trực tiếp tại quầy Hikari Q1",
+    });
+    await ensureMemberVoucher({
+      membershipId: silver.membershipId,
+      definitionTitle: "DEMO · Túi vải Canvas Hikari",
+      status: "CANCELLED",
+      redeemedAt: addDays(-5),
+      cancelledAt: addDays(-4),
+      cancellationReason: "Khách đổi ý, đã hoàn điểm",
+    });
+
+    await ensureMemberVoucher({
+      membershipId: gold.membershipId,
+      definitionTitle: "DEMO · Giảm 50.000đ đơn lớn",
+      status: "AVAILABLE",
+      redeemedAt: addDays(-2),
+    });
+    await ensureMemberVoucher({
+      membershipId: gold.membershipId,
+      definitionTitle: "DEMO · Tặng phin Hikari mini",
+      status: "PENDING_FULFILLMENT",
+      redeemedAt: addDays(-1),
+    });
+    await ensureMemberVoucher({
+      membershipId: gold.membershipId,
+      definitionTitle: "DEMO · Túi vải Canvas Hikari",
+      status: "FULFILLED",
+      redeemedAt: addDays(-3),
+      fulfilledAt: addDays(-2),
+      note: "Đã giao tại quầy Hikari Q1",
+    });
+    await ensureMemberVoucher({
+      membershipId: gold.membershipId,
+      definitionTitle: "DEMO · Bộ 3 gói Cold Brew dùng thử",
+      status: "CANCELLED",
+      redeemedAt: addDays(-4),
+      cancelledAt: addDays(-3),
+      cancellationReason: "Hết suất quà thử trong ngày, đã hoàn điểm",
+    });
+
     const silverPaidOrder = paidOrders.get("silver-paid")!;
     const silverBalanceAfterEarn = silver.openingPoints.add(silver.earnedPoints);
     const discountRef = `local-demo-seed:redeem:${memberSeeds[1].email}`;
