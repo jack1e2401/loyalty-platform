@@ -1,5 +1,5 @@
 import { HttpError } from "../../../lib/http-error.js";
-import type { ProductCategoryInput, ProductCategoryPatch } from "./categories.types.js";
+import type { CategoryReorderItem, ProductCategoryInput, ProductCategoryPatch } from "./categories.types.js";
 
 const categoryCreateFields = ["name", "slug", "description", "sortOrder"];
 const categoryPatchFields = ["name", "slug", "description", "sortOrder"];
@@ -105,4 +105,23 @@ export function readCategoryPatch(value: unknown): ProductCategoryPatch {
   if ("description" in input) patch.description = readCategoryDescription(input.description);
   if ("sortOrder" in input) patch.sortOrder = readSortOrder(input.sortOrder);
   return patch;
+}
+
+export function readCategoryReorderInput(value: unknown): CategoryReorderItem[] {
+  const input = readObject(value);
+  rejectUnexpectedFields(input, ["items"]);
+  if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 200) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  const seenIds = new Set<number>();
+  return input.items.map((raw) => {
+    const item = readObject(raw);
+    rejectUnexpectedFields(item, ["id", "sortOrder"]);
+    const id = typeof item.id === "number" ? item.id : Number.NaN;
+    if (!Number.isInteger(id) || id <= 0 || seenIds.has(id)) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    seenIds.add(id);
+    return { id, sortOrder: readSortOrder(item.sortOrder) };
+  });
 }

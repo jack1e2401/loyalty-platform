@@ -5,6 +5,12 @@ export type ProductCategoryDto = {
   slug: string;
   description: string | null;
   sortOrder: number;
+  productCount?: number;
+};
+
+export type CategoryReorderItem = {
+  id: number;
+  sortOrder: number;
 };
 
 export type ProductCategoryInput = {

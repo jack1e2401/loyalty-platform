@@ -1,18 +1,25 @@
 import type { RequestHandler } from "express";
 import { HttpError } from "../../../lib/http-error.js";
 import { categoriesService } from "./categories.service.js";
-import { readCategoryInput, readCategoryPatch } from "./categories.validation.js";
+import { readCategoryInput, readCategoryPatch, readCategoryReorderInput } from "./categories.validation.js";
 import { readRouteId } from "./products.validation.js";
 
 export const listOwnCategories: RequestHandler = async (request, response) => {
+  const q = typeof request.query.q === "string" ? request.query.q.trim() || undefined : undefined;
   if (request.query.page !== undefined || request.query.limit !== undefined) {
     const page = readRouteId(request.query.page ?? "1");
     const limit = readRouteId(request.query.limit ?? "20");
     if (page > 1_000_000 || limit > 100) throw new HttpError(400, "INVALID_INPUT");
-    response.json(await categoriesService.listOwnCategoriesPage(response.locals.user.id, page, limit));
+    response.json(await categoriesService.listOwnCategoriesPage(response.locals.user.id, page, limit, q));
     return;
   }
-  const categories = await categoriesService.listOwnCategories(response.locals.user.id);
+  const categories = await categoriesService.listOwnCategories(response.locals.user.id, q);
+  response.json({ categories });
+};
+
+export const reorderCategories: RequestHandler = async (request, response) => {
+  const items = readCategoryReorderInput(request.body);
+  const categories = await categoriesService.reorderCategories(response.locals.user.id, items);
   response.json({ categories });
 };
 

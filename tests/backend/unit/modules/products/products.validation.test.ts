@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   readCategoryInput,
   readCategoryPatch,
+  readCategoryReorderInput,
   slugifyVietnamese,
 } from "../../../../../apps/backend/src/modules/commerce/products/categories.validation.js";
 import {
@@ -197,4 +198,15 @@ test("validates merchant and public product list query parameters", () => {
   assert.throws(() => readPublicProductQuery({ categoryId: "abc" }), invalidInput);
   assert.equal(readStoreSlug("  moc-studio "), "moc-studio");
   assert.throws(() => readStoreSlug(""), invalidInput);
+});
+
+test("validates category reorder payload and rejects duplicates or invalid sortOrder", () => {
+  assert.deepEqual(
+    readCategoryReorderInput({ items: [{ id: 2, sortOrder: 0 }, { id: 1, sortOrder: 1 }] }),
+    [{ id: 2, sortOrder: 0 }, { id: 1, sortOrder: 1 }],
+  );
+  assert.throws(() => readCategoryReorderInput({ items: [] }), invalidInput);
+  assert.throws(() => readCategoryReorderInput({ items: [{ id: 1, sortOrder: 0 }, { id: 1, sortOrder: 1 }] }), invalidInput);
+  assert.throws(() => readCategoryReorderInput({ items: [{ id: 0, sortOrder: 0 }] }), invalidInput);
+  assert.throws(() => readCategoryReorderInput({ items: [{ id: 1, sortOrder: -1 }] }), invalidInput);
 });
