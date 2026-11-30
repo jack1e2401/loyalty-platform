@@ -22,6 +22,7 @@ export interface ProductCategoryDto {
   slug: string;
   description: string | null;
   sortOrder: number;
+  productCount?: number;
 }
 
 export interface ProductCategoryInput {

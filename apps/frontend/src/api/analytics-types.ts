@@ -25,6 +25,7 @@ export interface PaginationDto {
 }
 
 export type CustomerPurchaseStatus = "all" | "buyers" | "non_buyers";
+export type CustomerSortBy = "joinedAt" | "availablePoints" | "netSpendVnd" | "paidOrderCount" | "lastPurchaseAt";
 
 export interface CustomerListQuery {
   q?: string;
@@ -32,6 +33,8 @@ export interface CustomerListQuery {
   purchaseStatus?: CustomerPurchaseStatus;
   page?: number;
   limit?: number;
+  sortBy?: CustomerSortBy;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface CustomerSummaryDto {
@@ -56,7 +59,7 @@ export interface CustomerSummaryDto {
 export interface CustomerListResponse {
   items: CustomerSummaryDto[];
   pagination: PaginationDto;
-  tiers: { level: string; name: string }[];
+  tiers: { level: string; name: string; color?: string | null }[];
 }
 
 export interface CustomerStatsDto {
@@ -122,6 +125,27 @@ export interface AnalyticsKpisDto {
   totalMembers: number;
   newMembers: number;
   returningCustomers: number;
+  pointsIssuedInRange?: string;
+  pointsRedeemedInRange?: string;
+  vouchersUsedInRange?: number;
+}
+
+export interface MerchantOverviewResponse {
+  merchant: { id: number; name: string; slug: string | null; isActive: boolean };
+  actionQueue: {
+    pendingOrdersCount: number;
+    pendingRefundsCount: number;
+    pendingRewardsCount: number;
+    lowStockCount: number;
+  };
+  recentOrders: OrderDto[];
+  orderStatusCounts: {
+    PENDING: number;
+    PAID: number;
+    REFUND_PENDING: number;
+    REFUNDED: number;
+    CANCELLED: number;
+  };
 }
 
 export interface RevenueSeriesPointDto {

@@ -6,6 +6,7 @@ import type {
   EnsureMembershipResponse,
   MerchantAnalyticsQuery,
   MerchantAnalyticsResponse,
+  MerchantOverviewResponse,
 } from "./analytics-types";
 import { fetchWithSessionRefresh } from "./session-http";
 
@@ -65,11 +66,38 @@ export function createAnalyticsClient(baseUrl: string, fetcher: FetchLike = fetc
       }
       if (query.page) params.set("page", String(query.page));
       if (query.limit) params.set("limit", String(query.limit));
+      if (query.sortBy) params.set("sortBy", query.sortBy);
+      if (query.sortOrder) params.set("sortOrder", query.sortOrder);
       const qs = params.toString();
       return requestAnalyticsJson<CustomerListResponse>(
         fetcher,
         baseUrl,
         `/api/merchant/customers${qs ? `?${qs}` : ""}`,
+        { token },
+      );
+    },
+
+    async downloadMerchantCustomersCsv(query: CustomerListQuery, token: string): Promise<Blob> {
+      const params = new URLSearchParams({ format: "csv" });
+      if (query.q?.trim()) params.set("q", query.q.trim());
+      if (query.tier) params.set("tier", query.tier);
+      if (query.purchaseStatus && query.purchaseStatus !== "all") {
+        params.set("purchaseStatus", query.purchaseStatus);
+      }
+      if (query.sortBy) params.set("sortBy", query.sortBy);
+      if (query.sortOrder) params.set("sortOrder", query.sortOrder);
+      const response = await fetcher(`${baseUrl}/api/merchant/customers?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("EXPORT_CSV_FAILED");
+      return response.blob();
+    },
+
+    getMerchantOverview(token: string) {
+      return requestAnalyticsJson<MerchantOverviewResponse>(
+        fetcher,
+        baseUrl,
+        "/api/merchant/overview",
         { token },
       );
     },

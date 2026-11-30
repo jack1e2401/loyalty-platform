@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { ArrowSquareOut, Plus } from "@phosphor-icons/react";
 import { Button, Segmented } from "antd";
 import { createAnalyticsClient } from "../../../api/analytics-client";
-import { createRefundsClient } from "../../../api/refunds-client";
 import { useResource } from "../../../api/useResource";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/ui";
 import { CmsPageHeader, CmsStatCard } from "../cms";
@@ -12,7 +11,6 @@ import { api, formatPrice, useToken } from "../merchant-page-support";
 import { OverviewActionQueue, OverviewRecentOrders } from "./MerchantOverviewWidgets";
 
 const analyticsApi = createAnalyticsClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
-const refundsApi = createRefundsClient();
 
 const vnDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -34,32 +32,19 @@ export function MerchantOverview() {
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
   const range = useMemo(() => buildRange(rangeDays), [rangeDays]);
 
-  const store = useResource(() => api.getOwnMerchant(token), [token]);
+  const overview = useResource(() => analyticsApi.getMerchantOverview(token), [token]);
   const products = useResource(() => api.listOwnProducts(token, { limit: 100 }), [token]);
   const analytics = useResource(
-    () => analyticsApi.getMerchantAnalytics({ ...range, granularity: "day" }, token),
+    () => analyticsApi.getMerchantAnalyticsSummary({ ...range, granularity: "day" }, token),
     [token, range.from, range.to],
   );
-  const recentOrders = useResource(
-    () => api.listMerchantOrders(token, { page: 1, limit: 5 }),
-    [token],
-  );
-  const pendingOrders = useResource(
-    () => api.listMerchantOrders(token, { status: "PENDING", page: 1, limit: 1 }),
-    [token],
-  );
-  const pendingRefunds = useResource(
-    () => refundsApi.listMerchantRefundRequests({ status: "PENDING_MERCHANT", page: 1, limit: 1 }, token),
-    [token],
-  );
-  const rewards = useResource(() => api.listMerchantRewards(token), [token]);
 
-  if (store.loading && !store.data) return <LoadingState cards={3} />;
-  if (store.error) {
-    return <ErrorState message={store.error} retry={store.reload} />;
+  if (overview.loading && !overview.data) return <LoadingState cards={3} />;
+  if (overview.error) {
+    return <ErrorState message={overview.error} retry={overview.reload} />;
   }
 
-  const merchant = store.data?.merchant;
+  const merchant = overview.data?.merchant;
   if (!merchant) {
     return (
       <EmptyState
@@ -74,19 +59,15 @@ export function MerchantOverview() {
   const activeProducts =
     products.data?.items.filter((item) => item.status === "ACTIVE" && item.kind !== "REWARD").length ?? 0;
 
-  const pendingRewardsCount = (rewards.data?.rewards ?? []).filter(
-    (v) => v.status === "AVAILABLE" || v.status === "PENDING_FULFILLMENT",
-  ).length;
-
+  const queue = overview.data?.actionQueue;
   const actionCounts = {
-    pendingOrders: pendingOrders.data?.pagination?.totalItems ?? pendingOrders.data?.orders.length ?? 0,
-    pendingRefunds: pendingRefunds.data?.pagination?.totalItems ?? pendingRefunds.data?.items.length ?? 0,
-    pendingRewards: pendingRewardsCount,
-    lowStock: analytics.data?.lowStockProducts?.length ?? 0,
+    pendingOrders: queue?.pendingOrdersCount ?? 0,
+    pendingRefunds: queue?.pendingRefundsCount ?? 0,
+    pendingRewards: queue?.pendingRewardsCount ?? 0,
+    lowStock: queue?.lowStockCount ?? 0,
   };
 
-  const queueLoading =
-    pendingOrders.loading || pendingRefunds.loading || rewards.loading || analytics.loading;
+  const queueLoading = overview.loading;
 
   return (
     <div className="grid gap-5">
@@ -142,7 +123,11 @@ export function MerchantOverview() {
         <CmsStatCard
           label="Thành viên Loyalty"
           value={analytics.loading ? "—" : (kpis?.totalMembers ?? 0).toLocaleString("vi-VN")}
-          description={`+${kpis?.newMembers ?? 0} thành viên mới trong kỳ`}
+          description={
+            kpis?.pointsIssuedInRange !== undefined
+              ? `+${kpis.newMembers} mới · +${kpis.pointsIssuedInRange} điểm phát hành · ${kpis.vouchersUsedInRange ?? 0} voucher dùng`
+              : `+${kpis?.newMembers ?? 0} thành viên mới trong kỳ`
+          }
         />
         <CmsStatCard
           label="Sản phẩm đang mở bán"
@@ -167,8 +152,8 @@ export function MerchantOverview() {
         </div>
         <div className="min-w-0 lg:col-span-4">
           <OverviewRecentOrders
-            orders={recentOrders.data?.orders ?? null}
-            loading={recentOrders.loading}
+            orders={overview.data?.recentOrders ?? null}
+            loading={overview.loading}
           />
         </div>
       </div>

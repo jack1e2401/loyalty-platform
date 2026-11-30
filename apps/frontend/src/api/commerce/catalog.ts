@@ -16,9 +16,22 @@ import { requestJson, productQueryPath } from "./shared";
 
 export function createCatalogClient(baseUrl = "", fetcher: typeof fetch = fetch) {
   return {
-    listOwnCategories(token: string, paging?: { page: number; limit: number }) {
-      const query = paging ? `?page=${paging.page}&limit=${paging.limit}` : "";
+    listOwnCategories(token: string, paging?: { page: number; limit: number; q?: string }) {
+      const params = new URLSearchParams();
+      if (paging) {
+        params.set("page", String(paging.page));
+        params.set("limit", String(paging.limit));
+        if (paging.q?.trim()) params.set("q", paging.q.trim());
+      }
+      const query = params.toString() ? `?${params.toString()}` : "";
       return requestJson<CategoriesResponse>(fetcher, baseUrl, `/api/merchant/categories${query}`, { token });
+    },
+    reorderCategories(items: { id: number; sortOrder: number }[], token: string) {
+      return requestJson<CategoriesResponse>(fetcher, baseUrl, "/api/merchant/categories/reorder", {
+        method: "PATCH",
+        token,
+        body: { items },
+      });
     },
     createCategory(input: ProductCategoryInput, token: string) {
       return requestJson<CategoryResponse>(fetcher, baseUrl, "/api/merchant/categories", {

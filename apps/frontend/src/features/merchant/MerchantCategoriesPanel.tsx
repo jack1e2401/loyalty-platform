@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Flex, Form, Input, InputNumber, Tooltip, Typography, type TableColumnsType } from "antd";
 import { ArrowClockwise, ArrowDown, ArrowUp, DotsSixVertical, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Link } from "react-router-dom";
 import { createCommerceClient, translateApiError } from "../../api/commerce-http";
 import type { ProductCategoryDto } from "../../api/commerce-types";
 import { CmsConfirmAction, CmsDataTable, CmsFilterBar, CmsFormDrawer } from "./cms";
@@ -105,7 +106,10 @@ export function MerchantCategoriesPanel({ token, categories, loading, error, onC
     setActionError("");
     setNotice("");
     try {
-      await Promise.all(changed.map((item) => api.updateCategory(item.id, { sortOrder: item.sortOrder }, token)));
+      await api.reorderCategories(
+        changed.map(({ id, sortOrder }) => ({ id, sortOrder })),
+        token,
+      );
       setNotice("Đã cập nhật thứ tự danh mục.");
       onChanged();
     } catch (reason) {
@@ -139,8 +143,23 @@ export function MerchantCategoriesPanel({ token, categories, loading, error, onC
         </Tooltip>
       ),
     },
-    { title: "Tên danh mục", dataIndex: "name", key: "name", width: 280, render: (name: string, category) => <div className="break-words"><strong>{name}</strong><div className="text-xs text-[#68776d]">/{category.slug}</div></div> },
+    { title: "Tên danh mục", dataIndex: "name", key: "name", width: 260, render: (name: string, category) => <div className="break-words"><strong>{name}</strong><div className="text-xs text-[#68776d]">/{category.slug}</div></div> },
     { title: "Mô tả", dataIndex: "description", key: "description", render: (value: string | null) => value || "—" },
+    {
+      title: "Sản phẩm",
+      dataIndex: "productCount",
+      key: "productCount",
+      align: "right",
+      width: 110,
+      render: (count: number | undefined, category) =>
+        count === undefined ? (
+          "—"
+        ) : (
+          <Link to={`/merchant/products?categoryId=${category.id}`} className="font-semibold text-[#356b43] tabular-nums hover:underline">
+            {count}
+          </Link>
+        ),
+    },
     {
       title: "Thứ tự",
       dataIndex: "sortOrder",

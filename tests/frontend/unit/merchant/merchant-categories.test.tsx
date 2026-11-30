@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MerchantCategoriesPanel } from "../../../../apps/frontend/src/features/merchant/MerchantCategoriesPanel";
 import type { ProductCategoryDto } from "../../../../apps/frontend/src/api/commerce-types";
 
-const { updateCategoryMock } = vi.hoisted(() => ({
-  updateCategoryMock: vi.fn().mockResolvedValue({ category: {} }),
+const { reorderCategoriesMock } = vi.hoisted(() => ({
+  reorderCategoriesMock: vi.fn().mockResolvedValue({ categories: [] }),
 }));
 
 vi.mock("../../../../apps/frontend/src/api/commerce-http", async () => {
@@ -16,7 +17,8 @@ vi.mock("../../../../apps/frontend/src/api/commerce-http", async () => {
   return {
     ...actual,
     createCommerceClient: () => ({
-      updateCategory: updateCategoryMock,
+      reorderCategories: reorderCategoriesMock,
+      updateCategory: vi.fn(),
       createCategory: vi.fn(),
       deleteCategory: vi.fn(),
     }),
@@ -25,30 +27,33 @@ vi.mock("../../../../apps/frontend/src/api/commerce-http", async () => {
 
 afterEach(() => {
   cleanup();
-  updateCategoryMock.mockClear();
+  reorderCategoriesMock.mockClear();
 });
 
 const sampleCategories: ProductCategoryDto[] = [
-  { id: 1, merchantId: 1, name: "Trà sữa", slug: "tra-sua", description: "Các loại trà sữa", sortOrder: 1 },
-  { id: 2, merchantId: 1, name: "Cà phê", slug: "ca-phe", description: "Cà phê rang xay", sortOrder: 2 },
+  { id: 1, merchantId: 1, name: "Trà sữa", slug: "tra-sua", description: "Các loại trà sữa", sortOrder: 1, productCount: 5 },
+  { id: 2, merchantId: 1, name: "Cà phê", slug: "ca-phe", description: "Cà phê rang xay", sortOrder: 2, productCount: 3 },
 ];
 
 describe("MerchantCategoriesPanel", () => {
   it("filters categories by name or slug and supports resetting and reloading", () => {
     const onChanged = vi.fn();
     render(
-      <MerchantCategoriesPanel
-        token="test-token"
-        categories={sampleCategories}
-        loading={false}
-        error={null}
-        onChanged={onChanged}
-      />,
+      <MemoryRouter>
+        <MerchantCategoriesPanel
+          token="test-token"
+          categories={sampleCategories}
+          loading={false}
+          error={null}
+          onChanged={onChanged}
+        />
+      </MemoryRouter>,
     );
 
     expect(screen.getByText("Trà sữa")).toBeInTheDocument();
     expect(screen.getByText("Cà phê")).toBeInTheDocument();
     expect(screen.getByText("2 danh mục")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "5" })).toHaveAttribute("href", "/merchant/products?categoryId=1");
 
     const searchInput = screen.getByLabelText("Tìm danh mục");
     fireEvent.change(searchInput, { target: { value: "ca-phe" } });
@@ -71,13 +76,15 @@ describe("MerchantCategoriesPanel", () => {
   it("reorders categories via drag-and-drop and persists sortOrder updates", async () => {
     const onChanged = vi.fn();
     render(
-      <MerchantCategoriesPanel
-        token="test-token"
-        categories={sampleCategories}
-        loading={false}
-        error={null}
-        onChanged={onChanged}
-      />,
+      <MemoryRouter>
+        <MerchantCategoriesPanel
+          token="test-token"
+          categories={sampleCategories}
+          loading={false}
+          error={null}
+          onChanged={onChanged}
+        />
+      </MemoryRouter>,
     );
 
     const rows = screen.getAllByRole("row").slice(1);
@@ -96,8 +103,10 @@ describe("MerchantCategoriesPanel", () => {
     fireEvent.drop(rows[0], { dataTransfer });
 
     await waitFor(() => {
-      expect(updateCategoryMock).toHaveBeenCalledWith(2, { sortOrder: 1 }, "test-token");
-      expect(updateCategoryMock).toHaveBeenCalledWith(1, { sortOrder: 2 }, "test-token");
+      expect(reorderCategoriesMock).toHaveBeenCalledWith(
+        [{ id: 2, sortOrder: 1 }, { id: 1, sortOrder: 2 }],
+        "test-token",
+      );
       expect(onChanged).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByRole("status")).toHaveTextContent("Đã cập nhật thứ tự danh mục.");
@@ -106,20 +115,24 @@ describe("MerchantCategoriesPanel", () => {
   it("reorders categories via quick move-up button", async () => {
     const onChanged = vi.fn();
     render(
-      <MerchantCategoriesPanel
-        token="test-token"
-        categories={sampleCategories}
-        loading={false}
-        error={null}
-        onChanged={onChanged}
-      />,
+      <MemoryRouter>
+        <MerchantCategoriesPanel
+          token="test-token"
+          categories={sampleCategories}
+          loading={false}
+          error={null}
+          onChanged={onChanged}
+        />
+      </MemoryRouter>,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Đưa danh mục Cà phê lên" }));
 
     await waitFor(() => {
-      expect(updateCategoryMock).toHaveBeenCalledWith(2, { sortOrder: 1 }, "test-token");
-      expect(updateCategoryMock).toHaveBeenCalledWith(1, { sortOrder: 2 }, "test-token");
+      expect(reorderCategoriesMock).toHaveBeenCalledWith(
+        [{ id: 2, sortOrder: 1 }, { id: 1, sortOrder: 2 }],
+        "test-token",
+      );
       expect(onChanged).toHaveBeenCalledTimes(1);
     });
   });

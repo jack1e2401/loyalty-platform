@@ -39,6 +39,8 @@ export interface RefundRequestDto {
   status: RefundRequestStatus;
   requestedAt: string;
   merchantReviewedById: number | null;
+  merchantReviewedByEmail?: string | null;
+  merchantReviewedByName?: string | null;
   merchantReviewedAt: string | null;
   merchantDecisionReason: string | null;
   createdAt: string;
@@ -62,6 +64,11 @@ export interface RefundRequestPaginationDto {
 
 export interface RefundRequestListResponse {
   items: RefundRequestListItemDto[];
+  statusCounts?: {
+    PENDING_MERCHANT: number;
+    COMPLETED: number;
+    REJECTED: number;
+  };
   pagination: RefundRequestPaginationDto;
 }
 
@@ -87,6 +94,9 @@ export type MerchantApproveRefundResponse = MockMerchantApproveRefundResponse;
 
 export interface ListRefundRequestsParams {
   status?: RefundRequestStatus | "";
+  q?: string;
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 }

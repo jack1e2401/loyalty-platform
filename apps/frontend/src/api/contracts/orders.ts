@@ -68,6 +68,13 @@ export type OrdersResponse = { orders: OrderDto[] };
 
 export type MerchantOrdersResponse = {
   orders: (OrderDto & { memberEmail?: string })[];
+  statusCounts?: {
+    PENDING: number;
+    PAID: number;
+    REFUND_PENDING: number;
+    REFUNDED: number;
+    CANCELLED: number;
+  };
   pagination?: { page: number; limit: number; totalItems: number; totalPages: number };
 };
 

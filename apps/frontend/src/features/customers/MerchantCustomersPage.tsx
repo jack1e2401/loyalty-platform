@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { ArrowClockwise, ArrowRight, MagnifyingGlass } from "@phosphor-icons/react";
-import { Alert, Button, Empty, Input, Skeleton, Typography, type TableColumnsType } from "antd";
+import { ArrowClockwise, ArrowRight, DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
+import { Alert, Button, Empty, Input, Skeleton, Tag, Typography, type TableColumnsType } from "antd";
 import { Link } from "react-router-dom";
 import { createAnalyticsClient } from "../../api/analytics-client";
-import type { CustomerPurchaseStatus } from "../../api/analytics-types";
+import type { CustomerPurchaseStatus, CustomerSortBy } from "../../api/analytics-types";
 import { useAuthSession } from "../../api/auth-session";
 import type { MemberTier } from "../../api/commerce-types";
 import { useResource } from "../../api/useResource";
@@ -37,6 +37,8 @@ export function MerchantCustomersPage() {
   const [q, setQ] = useState("");
   const [tier, setTier] = useState<MemberTier | "">("");
   const [purchaseStatus, setPurchaseStatus] = useState<CustomerPurchaseStatus>("all");
+  const [sortBy, setSortBy] = useState<CustomerSortBy>("joinedAt");
+  const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
 
@@ -47,12 +49,14 @@ export function MerchantCustomersPage() {
           q,
           tier: tier || undefined,
           purchaseStatus,
+          sortBy,
+          sortOrder: "desc",
           page,
           limit,
         },
         accessToken!,
       ),
-    [accessToken, q, tier, purchaseStatus, page, limit],
+    [accessToken, q, tier, purchaseStatus, sortBy, page, limit],
   );
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -66,13 +70,34 @@ export function MerchantCustomersPage() {
     setQ("");
     setTier("");
     setPurchaseStatus("all");
+    setSortBy("joinedAt");
     setPage(1);
+  }
+
+  async function handleExportCsv() {
+    if (!accessToken || exporting) return;
+    setExporting(true);
+    try {
+      const blob = await analyticsApi.downloadMerchantCustomersCsv(
+        { q, tier: tier || undefined, purchaseStatus, sortBy, sortOrder: "desc" },
+        accessToken,
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "merchant-customers.csv";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
   }
 
   const items = resource.data?.items ?? [];
   const pagination = resource.data?.pagination ?? { page: 1, limit, totalItems: 0, totalPages: 0 };
   const tierNames = new Map((resource.data?.tiers ?? []).map((item) => [item.level, item.name]));
-  const hasFilters = Boolean(q || tier || purchaseStatus !== "all");
+  const tierColors = new Map((resource.data?.tiers ?? []).map((item) => [item.level, item.color ?? null]));
+  const hasFilters = Boolean(q || tier || purchaseStatus !== "all" || sortBy !== "joinedAt");
 
   const columns: TableColumnsType<(typeof items)[number]> = [
     {
@@ -104,10 +129,28 @@ export function MerchantCustomersPage() {
       title: "Hạng",
       dataIndex: "tier",
       key: "tier",
-      width: 130,
-      render: (memberTier: MemberTier) => (
-        <CmsStatusTag label={tierLabel(memberTier, tierNames)} tone={tierTone(memberTier)} />
-      ),
+      width: 145,
+      render: (memberTier: MemberTier) => {
+        const label = tierLabel(memberTier, tierNames);
+        const rawColor = tierColors.get(memberTier);
+        const hexColor = rawColor && /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : null;
+        if (hexColor && memberTier !== "UNRANKED") {
+          return (
+            <Tag
+              className="m-0 font-semibold"
+              style={{ borderColor: hexColor, color: "#20392a", backgroundColor: `${hexColor}22` }}
+            >
+              <span
+                aria-hidden="true"
+                className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                style={{ backgroundColor: hexColor }}
+              />
+              {label}
+            </Tag>
+          );
+        }
+        return <CmsStatusTag label={label} tone={tierTone(memberTier)} />;
+      },
     },
     {
       title: "Điểm khả dụng / Tích lũy",
@@ -193,9 +236,14 @@ export function MerchantCustomersPage() {
         title="Khách hàng"
         description="Danh sách thành viên đã tham gia cửa hàng, điểm Loyalty và giá trị mua hàng."
         action={
-          <Button icon={<ArrowClockwise size={15} />} loading={resource.loading} onClick={resource.reload}>
-            Làm mới
-          </Button>
+          <>
+            <Button icon={<DownloadSimple size={15} />} loading={exporting} onClick={() => void handleExportCsv()}>
+              Xuất CSV
+            </Button>
+            <Button icon={<ArrowClockwise size={15} />} loading={resource.loading} onClick={resource.reload}>
+              Làm mới
+            </Button>
+          </>
         }
       />
 
@@ -236,6 +284,21 @@ export function MerchantCustomersPage() {
             <option value="all">Trạng thái: Tất cả</option>
             <option value="buyers">Đã có đơn</option>
             <option value="non_buyers">Chưa mua hàng</option>
+          </select>
+          <select
+            aria-label="Sắp xếp khách hàng"
+            value={sortBy}
+            onChange={(event) => {
+              setSortBy(event.target.value as CustomerSortBy);
+              setPage(1);
+            }}
+            className="h-8 min-w-[145px] rounded-lg border border-[#d9e0d7] bg-white px-2.5 text-xs font-medium text-[#20392a] outline-none focus:border-[#356b43]"
+          >
+            <option value="joinedAt">Mới tham gia</option>
+            <option value="netSpendVnd">Chi tiêu cao nhất</option>
+            <option value="availablePoints">Điểm khả dụng cao</option>
+            <option value="paidOrderCount">Nhiều đơn nhất</option>
+            <option value="lastPurchaseAt">Mua gần nhất</option>
           </select>
           <Button htmlType="submit">Tìm</Button>
           {hasFilters ? <Button onClick={resetFilters}>Đặt lại</Button> : null}

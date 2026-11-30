@@ -45,6 +45,9 @@ export function createRefundsClient(
     listMerchantRefundRequests(params: ListRefundRequestsParams = {}, token: string) {
       const search = new URLSearchParams();
       if (params.status) search.set("status", params.status);
+      if (params.q?.trim()) search.set("q", params.q.trim());
+      if (params.from) search.set("from", params.from);
+      if (params.to) search.set("to", params.to);
       if (params.page) search.set("page", String(params.page));
       if (params.limit) search.set("limit", String(params.limit));
       const qs = search.toString();
