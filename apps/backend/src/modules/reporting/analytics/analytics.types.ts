@@ -21,6 +21,9 @@ export interface AnalyticsKpisDto {
   totalMembers: number;
   newMembers: number;
   returningCustomers: number;
+  pointsIssuedInRange?: string;
+  pointsRedeemedInRange?: string;
+  vouchersUsedInRange?: number;
 }
 
 export interface RevenueSeriesPointDto {

@@ -1,13 +1,6 @@
 import { prisma } from "../../../lib/prisma.js";
-import {
-  buildRevenueSeries,
-  computeAnalyticsKpis,
-  computeLowStockProducts,
-  computeNoSales90DaysProducts,
-  computeSlowMovingProducts,
-  computeTopProducts,
-  type ActiveProductInventoryInput,
-} from "./analytics.domain.js";
+import { buildRevenueSeries, computeAnalyticsKpis, computeLowStockProducts, computeNoSales90DaysProducts, computeSlowMovingProducts, computeTopProducts, type ActiveProductInventoryInput } from "./analytics.domain.js";
+import { getLoyaltyKpisInRange } from "./analytics.loyalty.js";
 import type { AnalyticsRange, MerchantAnalyticsDto } from "./analytics.types.js";
 
 const NINETY_DAYS_MS = 90 * 86_400_000;
@@ -159,6 +152,8 @@ export async function getMerchantAnalytics(
     }
   }
 
+  const loyaltyKpis = await getLoyaltyKpisInRange(merchantId, range);
+
   return {
     range: {
       from: range.from,
@@ -166,12 +161,15 @@ export async function getMerchantAnalytics(
       granularity: range.granularity,
       timezone: range.timezone,
     },
-    kpis: computeAnalyticsKpis({
-      ordersInRange,
-      totalMembers,
-      newMembers,
-      returningCustomers,
-    }),
+    kpis: {
+      ...computeAnalyticsKpis({
+        ordersInRange,
+        totalMembers,
+        newMembers,
+        returningCustomers,
+      }),
+      ...loyaltyKpis,
+    },
     revenueSeries: buildRevenueSeries(range, qualifyingOrders),
     topProducts: computeTopProducts(normalizedRangeItems, 10),
     slowMovingProducts: computeSlowMovingProducts(productInputs, normalizedRangeItems, 10),
