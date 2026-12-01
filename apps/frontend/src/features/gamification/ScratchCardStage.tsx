@@ -144,17 +144,14 @@ export function ScratchCardStage({
   }
 
   return (
-    <div className="relative flex flex-col items-center gap-4">
-      <div
-        className="relative overflow-hidden rounded-2xl border-2 border-amber-300 shadow-xl"
-        style={{ width: CARD_W, height: CARD_H }}
-      >
+    <div className="relative flex w-full flex-col items-center gap-4">
+      <div className="relative aspect-[340/210] w-full max-w-[340px] overflow-hidden rounded-2xl border-2 border-amber-300 shadow-xl">
         {/* Confetti overlay */}
         <canvas
           ref={confettiRef}
           width={CARD_W}
           height={CARD_H}
-          className="pointer-events-none absolute inset-0 z-30"
+          className="pointer-events-none absolute inset-0 z-30 h-full w-full"
         />
 
         {/* Underlying Prize Layer */}
@@ -208,7 +205,7 @@ export function ScratchCardStage({
             ref={foilRef}
             width={CARD_W}
             height={CARD_H}
-            className="absolute inset-0 z-20 cursor-crosshair touch-none"
+            className="absolute inset-0 z-20 h-full w-full cursor-crosshair touch-none"
             onPointerDown={(e) => {
               isDrawingRef.current = true;
               (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);

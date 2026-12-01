@@ -93,15 +93,15 @@ export function GiftBoxStage({
   let decoyCursor = 0;
 
   return (
-    <div className="relative flex flex-col items-center gap-4">
+    <div className="relative flex w-full flex-col items-center gap-4">
       <canvas
         ref={confettiRef}
         width={380}
         height={240}
-        className="pointer-events-none absolute -top-6 left-1/2 z-30 -translate-x-1/2"
+        className="pointer-events-none absolute -top-6 left-1/2 z-30 max-w-full -translate-x-1/2"
       />
 
-      <div className="grid grid-cols-3 gap-3.5">
+      <div className="grid w-full max-w-[380px] grid-cols-3 gap-2 sm:gap-3.5">
         {[0, 1, 2].map((idx) => {
           const isChosen = (selectedBox ?? 0) === idx;
           const isShaking = spinning && isChosen && !opened;
@@ -122,7 +122,7 @@ export function GiftBoxStage({
                 boxShadow:
                   isShaking || showWinner ? `0 12px 26px -8px ${BOX_ACCENTS[idx]}66` : undefined,
               }}
-              className={`group relative flex h-40 w-28 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 p-2.5 transition-all hover:-translate-y-1.5 disabled:cursor-not-allowed ${
+              className={`group relative flex h-32 w-full min-w-0 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 p-2 transition-all hover:-translate-y-1.5 disabled:cursor-not-allowed sm:h-40 sm:p-2.5 ${
                 showWinner
                   ? "border-amber-400 bg-gradient-to-b from-amber-50 to-white"
                   : !isChosen && (spinning || opened)
@@ -132,9 +132,9 @@ export function GiftBoxStage({
             >
               {showWinner ? (
                 <Sparkle
-                  size={18}
+                  size={16}
                   weight="fill"
-                  className="absolute right-2 top-2 text-amber-500 animate-pulse"
+                  className="absolute right-1.5 top-1.5 text-amber-500 animate-pulse sm:right-2 sm:top-2"
                 />
               ) : null}
 
@@ -145,12 +145,12 @@ export function GiftBoxStage({
                     : "/images/gamification/mystery-gift-box.jpg"
                 }
                 alt=""
-                className={`h-16 w-16 rounded-xl object-cover shadow-sm transition-transform group-hover:scale-105 ${
+                className={`h-12 w-12 rounded-xl object-cover shadow-sm transition-transform group-hover:scale-105 sm:h-16 sm:w-16 ${
                   decoy ? "opacity-55 grayscale" : ""
                 }`}
               />
 
-              <div className="mt-2.5 flex min-h-8 items-center justify-center text-center">
+              <div className="mt-2 flex min-h-8 w-full items-center justify-center text-center sm:mt-2.5">
                 {showWinner ? (
                   <Tag
                     color={winningPrize?.prizeType === "NO_PRIZE" ? "default" : "gold"}
@@ -161,7 +161,7 @@ export function GiftBoxStage({
                 ) : decoy ? (
                   <span className="line-clamp-2 text-[11px] text-stone-400">{decoy.label}</span>
                 ) : (
-                  <span className="text-xs font-bold text-stone-700">Hộp quà #{idx + 1}</span>
+                  <span className="text-[11px] font-bold text-stone-700 sm:text-xs">Hộp quà #{idx + 1}</span>
                 )}
               </div>
             </button>

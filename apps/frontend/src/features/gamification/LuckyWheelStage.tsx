@@ -188,13 +188,13 @@ export function LuckyWheelStage({
         {muted ? <SpeakerSlash size={16} /> : <SpeakerHigh size={16} />}
       </button>
 
-      <div className="relative flex items-center justify-center" style={{ width: 344, height: 344 }}>
+      <div className="relative flex aspect-square w-full max-w-[344px] items-center justify-center">
         {/* Confetti overlay canvas */}
         <canvas
           ref={confettiRef}
           width={380}
           height={380}
-          className="pointer-events-none absolute -inset-4 z-30 h-[376px] w-[376px]"
+          className="pointer-events-none absolute -inset-4 z-30 h-[calc(100%+2rem)] w-[calc(100%+2rem)]"
         />
 
         {/* Animated Flapper / Pointer at 12 o'clock */}
@@ -229,15 +229,15 @@ export function LuckyWheelStage({
         >
           {Array.from({ length: LED_COUNT }, (_, i) => {
             const angle = (i * 360) / LED_COUNT;
-            const pos = polarToCartesian(172, 172, 163, angle);
+            const pos = polarToCartesian(50, 50, 47.4, angle);
             const lit = spinning ? (i + ledTick) % 3 === 0 : (i + ledTick) % 2 === 0;
             return (
               <span
                 key={i}
                 className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150"
                 style={{
-                  left: pos.x,
-                  top: pos.y,
+                  left: `${pos.x}%`,
+                  top: `${pos.y}%`,
                   backgroundColor: lit ? "#FEF08A" : "#991B1B",
                   boxShadow: lit ? "0 0 8px 2px #FDE047" : "none",
                   opacity: lit ? 1 : 0.45,

@@ -130,16 +130,17 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
         onCancel={onClose}
         footer={null}
         width={760}
+        styles={{ body: { paddingTop: 8 } }}
         title={
-          <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
-            <div className="flex items-center gap-2">
-              <Sparkle size={20} style={{ color: primaryColor }} />
-              <span className="font-bold">{activeCampaign.title}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-7">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkle size={20} className="shrink-0" style={{ color: primaryColor }} />
+              <span className="truncate font-bold">{activeCampaign.title}</span>
             </div>
             {campaigns.length > 1 ? (
               <Select
                 size="small"
-                style={{ width: 220 }}
+                className="w-full sm:w-[220px]"
                 value={activeCampaign.id}
                 onChange={(v) => {
                   setSelectedId(v);
@@ -152,6 +153,7 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
         }
       >
         <Tabs
+          size="small"
           items={[
             {
               key: "play",
@@ -200,7 +202,7 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
                     />
                   )}
 
-                  <div className="flex flex-col items-center rounded-2xl border border-amber-100 bg-gradient-to-b from-amber-50/70 to-white p-5">
+                  <div className="flex flex-col items-center rounded-2xl border border-amber-100 bg-gradient-to-b from-amber-50/70 to-white p-3 sm:p-5">
                     <Stage
                       prizes={stagePrizes}
                       winningPrizeId={pendingResult?.prizeId ?? null}
@@ -274,7 +276,7 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
             },
             {
               key: "rules",
-              label: "Thể lệ & Giải thưởng",
+              label: "Thể lệ & Quà",
               children: (
                 <div className="space-y-4">
                   {activeCampaign.rulesHtml ? (
@@ -305,7 +307,7 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
               ? [
                   {
                     key: "history",
-                    label: "Lịch sử trúng",
+                    label: "Lịch sử",
                     children: historyRes.loading ? (
                       <div className="flex justify-center py-8"><Spin /></div>
                     ) : (historyRes.data?.items ?? []).length === 0 ? (
