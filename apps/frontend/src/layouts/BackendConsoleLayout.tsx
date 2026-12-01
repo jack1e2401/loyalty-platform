@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   CaretDown,
-  ChartBar,
+  Crown,
   Gauge,
   Gear,
   List,
   Megaphone,
   Package,
+  Receipt,
   SignOut,
   Storefront,
   UsersThree,
@@ -30,6 +31,39 @@ const merchantGroups = [
     icon: Gauge,
     links: [
       ["/merchant", "Tổng quan"],
+      ["/merchant/analytics", "Phân tích & Báo cáo"],
+    ],
+  },
+  {
+    label: "Loyalty",
+    icon: Crown,
+    links: [
+      ["/merchant/loyalty/history", "Chính sách điểm & Hạng"],
+      ["/merchant/loyalty/config", "Cấu hình chính sách"],
+      ["/merchant/loyalty/members", "Điểm của thành viên"],
+      ["/merchant/loyalty/transactions", "Lịch sử giao dịch điểm"],
+      ["/merchant/vouchers", "Voucher & Quà tặng"],
+      ["/merchant/orders?tab=rewards", "Hàng đợi trao quà"],
+    ],
+  },
+  {
+    label: "Marketing",
+    icon: Megaphone,
+    links: [
+      ["/merchant/challenges", "Nhiệm vụ & Điểm danh"],
+      ["/merchant/gamification", "Minigame"],
+      ["/merchant/events", "Sự kiện"],
+    ],
+  },
+  {
+    label: "Khách hàng",
+    icon: UsersThree,
+    links: [["/merchant/customers", "Danh sách khách hàng"]],
+  },
+  {
+    label: "Đơn hàng & Hoàn tiền",
+    icon: Receipt,
+    links: [
       ["/merchant/orders", "Đơn hàng"],
       ["/merchant/refund-requests", "Hoàn tiền"],
     ],
@@ -50,33 +84,6 @@ const merchantGroups = [
       ["/merchant/storefront", "Giao diện cửa hàng"],
     ],
   },
-  {
-    label: "Khách hàng",
-    icon: UsersThree,
-    links: [["/merchant/customers", "Danh sách khách hàng"]],
-  },
-  {
-    label: "Loyalty",
-    icon: UsersThree,
-    links: [
-      ["/merchant/loyalty/config", "Điểm thưởng"],
-      ["/merchant/vouchers", "Voucher"],
-    ],
-  },
-  {
-    label: "Marketing",
-    icon: Megaphone,
-    links: [
-      ["/merchant/events", "Sự kiện"],
-      ["/merchant/challenges", "Nhiệm vụ"],
-      ["/merchant/gamification", "Minigame"],
-    ],
-  },
-  {
-    label: "Báo cáo",
-    icon: ChartBar,
-    links: [["/merchant/analytics", "Phân tích"]],
-  },
 ];
 
 export function BackendConsoleLayout() {
@@ -96,38 +103,52 @@ export function BackendConsoleLayout() {
     Object.fromEntries(
       merchantGroups.map((group) => [
         group.label,
-        group.links.some(
-          ([to]) =>
-            location.pathname === to ||
-            (to !== "/merchant" && location.pathname.startsWith(`${to}/`)),
-        ) ||
+        group.label === "Loyalty" ||
+          group.label === "Marketing" ||
+          group.links.some(
+            ([to]) => {
+              const basePath = to.split("?")[0];
+              return (
+                location.pathname === basePath ||
+                (basePath !== "/merchant" && location.pathname.startsWith(`${basePath}/`))
+              );
+            },
+          ) ||
           (group.label === "Loyalty" && location.pathname.startsWith("/merchant/loyalty/")) ||
           (group.label === "Marketing" &&
             (location.pathname.startsWith("/merchant/challenges") ||
-              location.pathname.startsWith("/merchant/events"))),
+              location.pathname.startsWith("/merchant/events") ||
+              location.pathname.startsWith("/merchant/gamification"))),
       ]),
     ),
-  );
-
-  const [pointsExpanded, setPointsExpanded] = useState(() =>
-    location.pathname.startsWith("/merchant/loyalty/"),
   );
 
   useEffect(() => {
     const active = merchantGroups.find(
       (group) =>
         group.links.some(
-          ([to]) =>
-            location.pathname === to ||
-            (to !== "/merchant" && location.pathname.startsWith(`${to}/`)),
+          ([to]) => {
+            const basePath = to.split("?")[0];
+            if (to === "/merchant/orders?tab=rewards") {
+              return location.pathname === "/merchant/orders" && location.search.includes("tab=rewards");
+            }
+            if (to === "/merchant/orders") {
+              return location.pathname === "/merchant/orders" && !location.search.includes("tab=rewards");
+            }
+            return (
+              location.pathname === basePath ||
+              (basePath !== "/merchant" && location.pathname.startsWith(`${basePath}/`))
+            );
+          },
         ) ||
         (group.label === "Loyalty" && location.pathname.startsWith("/merchant/loyalty/")) ||
         (group.label === "Marketing" &&
           (location.pathname.startsWith("/merchant/challenges") ||
-            location.pathname.startsWith("/merchant/events"))),
+            location.pathname.startsWith("/merchant/events") ||
+            location.pathname.startsWith("/merchant/gamification"))),
     );
     if (active) setExpandedGroups((current) => ({ ...current, [active.label]: true }));
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   useLayoutEffect(() => {
     document.documentElement.scrollTop = 0;
@@ -239,89 +260,58 @@ export function BackendConsoleLayout() {
                   </button>
 
                   <div id={groupId} hidden={!isExpanded} className="ml-3.5 space-y-0.5 border-l border-white/10 py-1 pl-3">
-                    {group.links.map(([to, label]) => (
-                      <div key={to}>
-                        {to === "/merchant/loyalty/config" ? (
-                          <button
-                            type="button"
-                            aria-expanded={pointsExpanded}
-                            onClick={() => setPointsExpanded((expanded) => !expanded)}
-                            className="flex h-8.5 w-full items-center justify-between rounded-md px-2.5 text-[12.5px] font-normal text-white/70 transition hover:bg-white/[0.06] hover:text-white"
-                          >
-                            <span className="flex items-center gap-2">
-                              <span className="size-1.5 rounded-full bg-white/35" />
-                              {label}
-                            </span>
-                            <CaretDown
-                              size={12}
-                              className={cn("transition-transform", pointsExpanded && "rotate-180")}
-                            />
-                          </button>
-                        ) : (
-                          <NavLink
-                            to={to}
-                            end={to === "/merchant"}
-                            onClick={() => setMenuOpen(false)}
-                            onClickCapture={(event) => {
-                              if (loyaltyConfigDirty && to !== location.pathname) {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                window.alert("Vui lòng lưu cấu hình trước khi rời trang.");
-                              }
-                            }}
-                            className={({ isActive }) =>
-                              cn(
-                                "group flex h-8.5 items-center gap-2 rounded-md px-2.5 text-[12.5px] font-normal text-white/65 transition duration-150 hover:bg-white/[0.06] hover:text-white",
-                                isActive &&
-                                  "bg-white/[0.12] text-white font-medium shadow-2xs",
-                              )
+                    {group.links.map(([to, label]) => {
+                      const isRewardsQueue = to === "/merchant/orders?tab=rewards";
+                      const isOrdersMain = to === "/merchant/orders";
+                      const onRewardsTab =
+                        location.pathname === "/merchant/orders" && location.search.includes("tab=rewards");
+
+                      return (
+                        <NavLink
+                          key={to}
+                          to={to}
+                          end={to === "/merchant"}
+                          onClick={() => setMenuOpen(false)}
+                          onClickCapture={(event) => {
+                            if (loyaltyConfigDirty && to !== location.pathname) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              window.alert("Vui lòng lưu cấu hình trước khi rời trang.");
                             }
-                          >
-                            {({ isActive }) => (
+                          }}
+                          className={({ isActive }) => {
+                            const active = isRewardsQueue
+                              ? onRewardsTab
+                              : isOrdersMain
+                                ? isActive && !onRewardsTab
+                                : isActive;
+                            return cn(
+                              "group flex h-8.5 items-center gap-2 rounded-md px-2.5 text-[12.5px] font-normal text-white/65 transition duration-150 hover:bg-white/[0.06] hover:text-white",
+                              active && "bg-white/[0.12] text-white font-medium shadow-2xs",
+                            );
+                          }}
+                        >
+                          {({ isActive }) => {
+                            const active = isRewardsQueue
+                              ? onRewardsTab
+                              : isOrdersMain
+                                ? isActive && !onRewardsTab
+                                : isActive;
+                            return (
                               <>
                                 <span
                                   className={cn(
                                     "size-1.5 shrink-0 rounded-full bg-white/25 transition",
-                                    isActive && "bg-[#c7ec9f]",
+                                    active && "bg-[#c7ec9f]",
                                   )}
                                 />
                                 {label}
                               </>
-                            )}
-                          </NavLink>
-                        )}
-                        {to === "/merchant/loyalty/config" && pointsExpanded && (
-                          <div className="ml-2.5 space-y-0.5 border-l border-white/10 py-0.5 pl-2">
-                            {[
-                              ["/merchant/loyalty/history", "Chính sách điểm"],
-                              ["/merchant/loyalty/transactions", "Lịch sử điểm"],
-                              ["/merchant/loyalty/members", "Điểm của thành viên"],
-                            ].map(([childTo, childLabel]) => (
-                              <NavLink
-                                key={childTo}
-                                to={childTo}
-                                end
-                                onClickCapture={(event) => {
-                                  if (loyaltyConfigDirty && childTo !== location.pathname) {
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    window.alert("Vui lòng lưu cấu hình trước khi rời trang.");
-                                  }
-                                }}
-                                className={({ isActive }) =>
-                                  cn(
-                                    "block h-7.5 rounded-md px-2 py-1 text-[12px] font-normal text-white/60 transition hover:bg-white/[0.06] hover:text-white",
-                                    isActive && "bg-white/[0.12] text-white font-medium",
-                                  )
-                                }
-                              >
-                                {childLabel}
-                              </NavLink>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                            );
+                          }}
+                        </NavLink>
+                      );
+                    })}
                   </div>
                 </section>
               );
