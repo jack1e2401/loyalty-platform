@@ -65,13 +65,17 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
   if (!activeCampaign) return null;
 
   const primaryColor = activeCampaign.themeConfig?.primaryColor ?? "#E11D48";
-  const stagePrizes: StagePrizeItem[] = (activeCampaign.prizes ?? []).map((p) => ({
-    id: p.id,
-    label: p.label,
-    colorHex: p.colorHex,
-    imageUrl: p.imageUrl,
-    prizeType: p.prizeType,
-  }));
+  const stagePrizes: StagePrizeItem[] = useMemo(
+    () =>
+      (activeCampaign.prizes ?? []).map((p) => ({
+        id: p.id,
+        label: p.label,
+        colorHex: p.colorHex,
+        imageUrl: p.imageUrl,
+        prizeType: p.prizeType,
+      })),
+    [activeCampaign.prizes],
+  );
 
   const wallet = memberStateRes.data?.wallet;
   const pointsBalance = Number(memberStateRes.data?.pointsBalance ?? 0);

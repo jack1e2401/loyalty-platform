@@ -84,36 +84,43 @@ export function LuckyWheelStage({
   );
 
   const sliceAngle = 360 / safePrizes.length;
+  const safePrizesRef = useRef(safePrizes);
+  safePrizesRef.current = safePrizes;
+  const sliceAngleRef = useRef(sliceAngle);
+  sliceAngleRef.current = sliceAngle;
 
   useEffect(() => {
     const interval = window.setInterval(() => {
       setLedTick((t) => (t + 1) % LED_COUNT);
-    }, spinning ? 95 : 420);
+    }, spinning ? 130 : 450);
     return () => window.clearInterval(interval);
   }, [spinning]);
 
   useEffect(() => {
     if (!spinning || winningPrizeId === null) return;
 
+    const currentPrizes = safePrizesRef.current;
+    const currentSliceAngle = sliceAngleRef.current;
+
     setLandedId(null);
-    const idx = safePrizes.findIndex((p) => p.id === winningPrizeId);
+    const idx = currentPrizes.findIndex((p) => p.id === winningPrizeId);
     const targetIdx = idx >= 0 ? idx : 0;
-    const winningPrize = safePrizes[targetIdx];
-    const jitter = (Math.random() - 0.5) * sliceAngle * 0.45;
-    const centerAngle = targetIdx * sliceAngle + sliceAngle / 2 + jitter;
+    const winningPrize = currentPrizes[targetIdx];
+    const jitter = (Math.random() - 0.5) * currentSliceAngle * 0.45;
+    const centerAngle = targetIdx * currentSliceAngle + currentSliceAngle / 2 + jitter;
     const desiredOffset = (360 - centerAngle + 360) % 360;
 
     const startDeg = rotationRef.current;
     const currentMod = ((startDeg % 360) + 360) % 360;
     const delta = (desiredOffset - currentMod + 360) % 360;
-    const totalSpin = (prefersReduced ? 360 : 360 * 9) + delta;
+    const totalSpin = (prefersReduced ? 360 : 360 * 5) + delta;
 
-    const anticipationMs = prefersReduced ? 0 : 220;
-    const spinMs = prefersReduced ? 320 : 8200;
-    const backPull = prefersReduced ? 0 : 9;
+    const anticipationMs = prefersReduced ? 0 : 280;
+    const spinMs = prefersReduced ? 800 : 10000;
+    const backPull = prefersReduced ? 0 : 10;
 
     let rafId = 0;
-    let lastPegIndex = Math.floor(startDeg / sliceAngle);
+    let lastPegIndex = Math.floor(startDeg / currentSliceAngle);
     let flapperResetTimer = 0;
     let stopConfetti: (() => void) | null = null;
     const startTime = performance.now();
@@ -129,23 +136,23 @@ export function LuckyWheelStage({
       } else {
         const spinElapsed = Math.min(spinMs, elapsed - anticipationMs);
         const t = spinElapsed / spinMs;
-        // Smooth launch + long suspenseful deceleration tail (~2s final peg-by-peg crawl)
-        const ramp = t < 0.06 ? (t / 0.06) * (t / 0.06) : 1;
-        const coast = 1 - Math.pow(1 - t, 2.85);
-        const eased = t < 0.06 ? coast * (0.4 + 0.6 * ramp) : coast;
-        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.85));
+        // Smooth launch + steady readable spin + long gradual deceleration (~10s total)
+        const ramp = t < 0.08 ? Math.sin((t / 0.08) * Math.PI * 0.5) : 1;
+        const coast = 1 - Math.pow(1 - t, 2.55);
+        const eased = t < 0.08 ? coast * (0.35 + 0.65 * ramp) : coast;
+        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.6));
         currentDeg = startDeg - backPull + (totalSpin + backPull) * eased;
       }
 
       rotationRef.current = currentDeg;
       setRotation(currentDeg);
 
-      const pegIndex = Math.floor(currentDeg / sliceAngle);
+      const pegIndex = Math.floor(currentDeg / currentSliceAngle);
       if (pegIndex !== lastPegIndex && elapsed >= anticipationMs) {
         lastPegIndex = pegIndex;
         if (!prefersReduced) {
-          const kickAngle = Math.round(-18 - 14 * speedFactor);
-          const resetMs = Math.round(60 + 95 * (1 - speedFactor));
+          const kickAngle = Math.round(-16 - 14 * speedFactor);
+          const resetMs = Math.round(70 + 110 * (1 - speedFactor));
           setFlapperAngle(kickAngle);
           window.clearTimeout(flapperResetTimer);
           flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), resetMs);
@@ -174,7 +181,7 @@ export function LuckyWheelStage({
       window.clearTimeout(flapperResetTimer);
       stopConfetti?.();
     };
-  }, [spinning, winningPrizeId, safePrizes, sliceAngle, prefersReduced]);
+  }, [spinning, winningPrizeId, prefersReduced]);
 
   return (
     <div className="relative flex w-full flex-col items-center gap-4">
