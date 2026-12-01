@@ -106,11 +106,11 @@ export function LuckyWheelStage({
     const startDeg = rotationRef.current;
     const currentMod = ((startDeg % 360) + 360) % 360;
     const delta = (desiredOffset - currentMod + 360) % 360;
-    const totalSpin = (prefersReduced ? 360 : 360 * 6) + delta;
+    const totalSpin = (prefersReduced ? 360 : 360 * 9) + delta;
 
-    const anticipationMs = prefersReduced ? 0 : 180;
-    const spinMs = prefersReduced ? 320 : 4500;
-    const backPull = prefersReduced ? 0 : 7;
+    const anticipationMs = prefersReduced ? 0 : 220;
+    const spinMs = prefersReduced ? 320 : 8200;
+    const backPull = prefersReduced ? 0 : 9;
 
     let rafId = 0;
     let lastPegIndex = Math.floor(startDeg / sliceAngle);
@@ -121,6 +121,7 @@ export function LuckyWheelStage({
     const frame = (now: number) => {
       const elapsed = now - startTime;
       let currentDeg = startDeg;
+      let speedFactor = 1;
 
       if (elapsed < anticipationMs) {
         const t = elapsed / anticipationMs;
@@ -128,7 +129,11 @@ export function LuckyWheelStage({
       } else {
         const spinElapsed = Math.min(spinMs, elapsed - anticipationMs);
         const t = spinElapsed / spinMs;
-        const eased = 1 - Math.pow(1 - t, 4.2);
+        // Smooth launch + long suspenseful deceleration tail (~2s final peg-by-peg crawl)
+        const ramp = t < 0.06 ? (t / 0.06) * (t / 0.06) : 1;
+        const coast = 1 - Math.pow(1 - t, 2.85);
+        const eased = t < 0.06 ? coast * (0.4 + 0.6 * ramp) : coast;
+        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.85));
         currentDeg = startDeg - backPull + (totalSpin + backPull) * eased;
       }
 
@@ -139,9 +144,11 @@ export function LuckyWheelStage({
       if (pegIndex !== lastPegIndex && elapsed >= anticipationMs) {
         lastPegIndex = pegIndex;
         if (!prefersReduced) {
-          setFlapperAngle(-28);
+          const kickAngle = Math.round(-18 - 14 * speedFactor);
+          const resetMs = Math.round(60 + 95 * (1 - speedFactor));
+          setFlapperAngle(kickAngle);
           window.clearTimeout(flapperResetTimer);
-          flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), 65);
+          flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), resetMs);
         }
         playWheelTickSound(mutedRef.current);
       }
