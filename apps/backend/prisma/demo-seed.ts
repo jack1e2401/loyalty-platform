@@ -5,6 +5,7 @@ import { hashPassword } from "../src/lib/password.js";
 import { prisma } from "../src/lib/prisma.js";
 import type { StorefrontConfig } from "../src/modules/merchants/storefront/storefront.types.js";
 import { isValidStoreSlug } from "../src/modules/merchants/storefront/storefront.slug.js";
+import { seedDemoEngagementAndGamification } from "./demo-engagement-seed.js";
 
 /**
  * Local Hikari Coffee UI fixtures. Run from apps/backend with `npm run db:seed:demo`.
@@ -381,13 +382,20 @@ async function main(): Promise<void> {
       const lifetimeAfterOrder = openingPoints.add(earned);
       const paidAt = addDays(-spec.daysAgo);
       const idempotencyKey = `local-demo-seed:order:${spec.key}`;
-      const request = await tx.orderRequest.findUnique({
-        where: { merchantId_memberId_idempotencyKey: { merchantId: merchant.id, memberId: member.id, idempotencyKey } },
-        select: { orderId: true },
+      const request = await tx.idempotencyRecord.findUnique({
+        where: {
+          scope_merchantId_actorId_idempotencyKey: {
+            scope: "ORDER_CREATE",
+            merchantId: merchant.id,
+            actorId: member.id,
+            idempotencyKey,
+          },
+        },
+        select: { resourceId: true },
       });
       let orderId: number;
       if (request) {
-        orderId = request.orderId;
+        orderId = request.resourceId;
       } else {
         const order = await tx.order.create({
           data: {
@@ -433,13 +441,16 @@ async function main(): Promise<void> {
         });
         orderId = order.id;
         await tx.orderItem.createMany({ data: lines.map((line) => ({ orderId, ...line })) });
-        await tx.orderRequest.create({
+        await tx.idempotencyRecord.create({
           data: {
+            scope: "ORDER_CREATE",
             merchantId: merchant.id,
-            memberId: member.id,
+            actorId: member.id,
+            route: "/api/orders",
             idempotencyKey,
-            payloadHash: digest(lines.map((line) => ({ productId: line.productId, quantity: line.quantity }))),
-            orderId,
+            requestHash: digest(lines.map((line) => ({ productId: line.productId, quantity: line.quantity }))),
+            resourceType: "ORDER",
+            resourceId: orderId,
           },
         });
       }
@@ -516,7 +527,7 @@ async function main(): Promise<void> {
         },
       });
       const activityEventKey = `local-demo-seed:paid:${spec.key}`;
-      const activity = await tx.memberActivity.upsert({
+      const activity = await tx.engagementActivity.upsert({
         where: { eventKey: activityEventKey },
         create: { membershipId: member.membershipId, type: "ORDER_PAID", eventKey: activityEventKey, orderId, amountVnd: subtotal, occurredAt: paidAt },
         update: {},
@@ -538,9 +549,16 @@ async function main(): Promise<void> {
     const pendingLines = readLines([{ sku: "DEMO-COLDBREW-01", quantity: 1 }, { sku: "DEMO-CROISSANT-01", quantity: 1 }]);
     const pendingSubtotal = pendingLines.reduce((sum, line) => sum.add(line.lineTotal), new Prisma.Decimal(0));
     const pendingKey = "local-demo-seed:order:silver-pending";
-    const pendingRequest = await tx.orderRequest.findUnique({
-      where: { merchantId_memberId_idempotencyKey: { merchantId: merchant.id, memberId: pendingMember.id, idempotencyKey: pendingKey } },
-      select: { orderId: true },
+    const pendingRequest = await tx.idempotencyRecord.findUnique({
+      where: {
+        scope_merchantId_actorId_idempotencyKey: {
+          scope: "ORDER_CREATE",
+          merchantId: merchant.id,
+          actorId: pendingMember.id,
+          idempotencyKey: pendingKey,
+        },
+      },
+      select: { resourceId: true },
     });
     if (!pendingRequest) {
       const order = await tx.order.create({
@@ -548,8 +566,17 @@ async function main(): Promise<void> {
         select: { id: true },
       });
       await tx.orderItem.createMany({ data: pendingLines.map((line) => ({ orderId: order.id, ...line })) });
-      await tx.orderRequest.create({
-        data: { merchantId: merchant.id, memberId: pendingMember.id, idempotencyKey: pendingKey, payloadHash: digest(pendingLines.map((line) => ({ productId: line.productId, quantity: line.quantity }))), orderId: order.id },
+      await tx.idempotencyRecord.create({
+        data: {
+          scope: "ORDER_CREATE",
+          merchantId: merchant.id,
+          actorId: pendingMember.id,
+          route: "/api/orders",
+          idempotencyKey: pendingKey,
+          requestHash: digest(pendingLines.map((line) => ({ productId: line.productId, quantity: line.quantity }))),
+          resourceType: "ORDER",
+          resourceId: order.id,
+        },
       });
     }
 
@@ -772,7 +799,7 @@ async function main(): Promise<void> {
     for (const spec of supportedPaidOrderSpecs) {
       const member = demoMembers.get(spec.email)!;
       const order = paidOrders.get(spec.key)!;
-      const activity = await tx.memberActivity.findUniqueOrThrow({ where: { eventKey: `local-demo-seed:paid:${spec.key}` }, select: { id: true } });
+      const activity = await tx.engagementActivity.findUniqueOrThrow({ where: { eventKey: `local-demo-seed:paid:${spec.key}` }, select: { id: true } });
       const progress = await tx.challengeProgress.upsert({
         where: { challengeId_membershipId: { challengeId: orderChallenge.id, membershipId: member.membershipId } },
         create: { challengeId: orderChallenge.id, membershipId: member.membershipId, currentValue: 1, rewardState: "IN_PROGRESS", rewardCycle: 1 },
@@ -790,7 +817,7 @@ async function main(): Promise<void> {
     const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
     const checkinChallenge = challenges.get(challengeSpecs[1].title)!;
     // Clear any live check-ins done during earlier rehearsal so demo starts cleanly at 4/5 and Waiting-Budget ready.
-    const liveCheckins = await tx.memberActivity.findMany({
+    const liveCheckins = await tx.engagementActivity.findMany({
       where: {
         membershipId: { in: demoMembershipIds },
         type: "DAILY_CHECKIN",
@@ -800,7 +827,7 @@ async function main(): Promise<void> {
     });
     if (liveCheckins.length > 0) {
       await tx.challengeProgressEntry.deleteMany({ where: { activityId: { in: liveCheckins.map((a) => a.id) } } });
-      await tx.memberActivity.deleteMany({ where: { id: { in: liveCheckins.map((a) => a.id) } } });
+      await tx.engagementActivity.deleteMany({ where: { id: { in: liveCheckins.map((a) => a.id) } } });
     }
     void todayKey;
 
@@ -821,7 +848,7 @@ async function main(): Promise<void> {
     }
     for (const day of [5, 4, 3, 2]) {
       const eventKey = `local-demo-seed:checkin:${memberSeeds[1].email}:${day}`;
-      const activity = await tx.memberActivity.upsert({
+      const activity = await tx.engagementActivity.upsert({
         where: { eventKey },
         create: { membershipId: silver.membershipId, type: "DAILY_CHECKIN", eventKey, occurredAt: addDays(-day) },
         update: { occurredAt: addDays(-day) },
@@ -861,7 +888,7 @@ async function main(): Promise<void> {
       update: { currentValue: 1, rewardState: "REWARDED", completedAt: addDays(-1) },
       select: { id: true },
     });
-    const bronzeQuickActivity = await tx.memberActivity.upsert({
+    const bronzeQuickActivity = await tx.engagementActivity.upsert({
       where: { eventKey: `local-demo-seed:checkin:${memberSeeds[0].email}:quick` },
       create: { membershipId: bronze.membershipId, type: "DAILY_CHECKIN", eventKey: `local-demo-seed:checkin:${memberSeeds[0].email}:quick`, occurredAt: addDays(-1) },
       update: { occurredAt: addDays(-1) },
@@ -883,6 +910,8 @@ async function main(): Promise<void> {
       },
     });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  await seedDemoEngagementAndGamification(prisma, merchant.id);
 
   console.info("Local Hikari UI demo dataset is ready. Member login password is the shared local demo password.");
 }
