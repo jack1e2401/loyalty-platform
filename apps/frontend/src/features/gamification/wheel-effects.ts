@@ -63,6 +63,28 @@ export function playWheelWinSound(muted: boolean, isWin: boolean) {
   }
 }
 
+export function playBoxPopSound(muted: boolean) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.11);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
 interface Particle {
   x: number;
   y: number;

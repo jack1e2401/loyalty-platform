@@ -113,10 +113,10 @@ export function LuckyWheelStage({
     const startDeg = rotationRef.current;
     const currentMod = ((startDeg % 360) + 360) % 360;
     const delta = (desiredOffset - currentMod + 360) % 360;
-    const totalSpin = (prefersReduced ? 360 : 360 * 5) + delta;
+    const totalSpin = (prefersReduced ? 360 : 360 * 7) + delta;
 
     const anticipationMs = prefersReduced ? 0 : 280;
-    const spinMs = prefersReduced ? 800 : 10000;
+    const spinMs = prefersReduced ? 800 : 9500;
     const backPull = prefersReduced ? 0 : 10;
 
     let rafId = 0;
@@ -136,11 +136,11 @@ export function LuckyWheelStage({
       } else {
         const spinElapsed = Math.min(spinMs, elapsed - anticipationMs);
         const t = spinElapsed / spinMs;
-        // Smooth launch + steady readable spin + long gradual deceleration (~10s total)
+        // Gentle cruise + long gradual deceleration (~6s active spin + ~3.5s slow-down)
         const ramp = t < 0.08 ? Math.sin((t / 0.08) * Math.PI * 0.5) : 1;
-        const coast = 1 - Math.pow(1 - t, 2.55);
+        const coast = 1 - Math.pow(1 - t, 2.05);
         const eased = t < 0.08 ? coast * (0.35 + 0.65 * ramp) : coast;
-        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.6));
+        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.35));
         currentDeg = startDeg - backPull + (totalSpin + backPull) * eased;
       }
 
@@ -254,11 +254,9 @@ export function LuckyWheelStage({
           })}
 
           {/* Rotating Wheel SVG */}
-          <div
-            className="h-full w-full overflow-hidden rounded-full bg-white ring-4 ring-amber-100/90"
-            style={{ transform: `rotate(${rotation}deg)` }}
-          >
-            <svg viewBox="0 0 300 300" className="h-full w-full">
+          <div className="relative h-full w-full overflow-hidden rounded-full bg-white ring-4 ring-amber-100/90">
+            <div className="h-full w-full" style={{ transform: `rotate(${rotation}deg)` }}>
+              <svg viewBox="0 0 300 300" className="h-full w-full">
               <defs>
                 {safePrizes.map((prize, idx) => (
                   <clipPath key={`clip-${prize.id}-${idx}`} id={`wheel-thumb-${idx}`}>
@@ -318,6 +316,15 @@ export function LuckyWheelStage({
                 );
               })}
             </svg>
+            </div>
+            {/* Static 3D glossy rim & inner shadow overlay */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-full"
+              style={{
+                background: "radial-gradient(circle at 32% 24%, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 52%)",
+                boxShadow: "inset 0 4px 14px rgba(0,0,0,0.26)",
+              }}
+            />
           </div>
 
           {/* Center hub button */}
