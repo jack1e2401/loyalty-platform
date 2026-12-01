@@ -358,7 +358,7 @@ describe("merchant challenge CMS", () => {
     expect(await screen.findByRole("heading", { name: "Đơn đầu tiên" })).toBeInTheDocument();
     expect(screen.getByText("Số đơn hàng")).toBeInTheDocument();
     expect(screen.getByText("Đang hoạt động")).toBeInTheDocument();
-    expect(screen.getAllByText("Đang thực hiện").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Đang thực hiện").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Đã phát")).toBeInTheDocument();
     expect(screen.getByText("Đã thu hồi")).toBeInTheDocument();
     expect(screen.getByText("Điểm thưởng ròng đã cấp")).toBeInTheDocument();

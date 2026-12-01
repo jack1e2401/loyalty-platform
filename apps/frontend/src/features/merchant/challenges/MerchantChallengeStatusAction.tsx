@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Button } from "antd";
+import { Pause, Play } from "@phosphor-icons/react";
 import { createChallengesClient, translateChallengeError } from "../../../api/challenges-client";
 import type { MerchantChallengeDto } from "../../../api/challenges-types";
-import { Button } from "../../../components/ui";
 import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog";
 
 const api = createChallengesClient();
@@ -10,10 +11,12 @@ export function MerchantChallengeStatusAction({
   challenge,
   token,
   onSuccess,
+  size = "middle",
 }: {
   challenge: MerchantChallengeDto;
   token: string;
   onSuccess(): void;
+  size?: "small" | "middle" | "large";
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,9 +46,9 @@ export function MerchantChallengeStatusAction({
   return (
     <>
       <Button
-        type="button"
-        variant={isActive ? "outline" : "secondary"}
-        className="h-10 px-4 text-sm"
+        size={size}
+        type={isActive ? "default" : "primary"}
+        icon={isActive ? <Pause size={14} /> : <Play size={14} />}
         aria-label={`${label} nhiệm vụ ${challenge.title}`}
         onClick={() => {
           setError("");
