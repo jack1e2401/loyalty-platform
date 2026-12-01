@@ -1,6 +1,7 @@
 import { MerchantPagination } from "../cms/MerchantPagination";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Question } from "@phosphor-icons/react";
 import { createChallengesClient, translateChallengeError } from "../../../api/challenges-client";
 import type {
   ChallengeEffectiveStatus,
@@ -23,6 +24,7 @@ import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog"
 import { challengeStatusLabel, challengeTypeLabel } from "./challenge-labels";
 import { MerchantChallengeCard } from "./MerchantChallengeCard";
 import type { MerchantChallengeAction } from "./MerchantChallengeActions";
+import { MerchantChallengesGuideDrawer } from "./MerchantChallengesGuideDrawer";
 
 const api = createChallengesClient();
 const statuses: Array<ChallengeEffectiveStatus | "ALL"> = [
@@ -54,6 +56,7 @@ export function MerchantChallengesPage() {
   const [pendingAction, setPendingAction] = useState<PendingChallengeAction | null>(null);
   const [confirmError, setConfirmError] = useState("");
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   function updateSearchParam(key: "q" | "status" | "type" | "page", value: string) {
     const next = new URLSearchParams(searchParams);
     const normalized = value === "ALL" ? "" : value;
@@ -114,9 +117,14 @@ export function MerchantChallengesPage() {
       <PageHeader
         title="Nhiệm vụ"
         action={
-          <Button asChild>
-            <Link to="/merchant/challenges/new">Tạo nhiệm vụ</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => setGuideOpen(true)}>
+              <Question size={17} /> Hướng dẫn
+            </Button>
+            <Button asChild>
+              <Link to="/merchant/challenges/new">Tạo nhiệm vụ</Link>
+            </Button>
+          </div>
         }
       />
 
@@ -223,6 +231,8 @@ export function MerchantChallengesPage() {
             onChange={(nextPage, nextLimit) => { setLimit(nextLimit); updateSearchParam("page", String(nextPage)); }} />
         </>
       )}
+
+      <MerchantChallengesGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   );
 }

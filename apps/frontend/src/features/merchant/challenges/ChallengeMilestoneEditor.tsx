@@ -66,7 +66,7 @@ export function ChallengeMilestoneEditor({
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <p className="font-bold text-[#2d4534]">Thiết lập hành trình thành viên</p>
-          <p className="mt-1 text-sm leading-6 muted">Mỗi mốc là một cột mốc tiến độ. Điểm thưởng chỉ được trao ở mục tiêu cuối.</p>
+          <p className="mt-1 text-sm leading-6 muted">Có thể đặt thưởng điểm hoặc lượt ở từng mốc. Mốc cuối dùng mức thưởng ở Bước 2 cho trường nào để trống.</p>
         </div>
         <Button type="button" variant="outline" disabled={!canAdd} onClick={addMilestone}>
           <Plus size={17} weight="bold" /> Thêm mốc
@@ -75,7 +75,7 @@ export function ChallengeMilestoneEditor({
 
       {locked && (
         <p className="flex items-start gap-2 rounded-2xl border border-[#e8e3cb] bg-[#fff9e8] px-4 py-3 text-sm leading-6 text-[#795b27]">
-          <LockKey size={17} className="mt-0.5 shrink-0" /> Cấu trúc mốc đã khóa vì nhiệm vụ được kích hoạt hoặc đã có tiến độ. Bạn vẫn có thể chỉnh tiêu đề và mô tả.
+          <LockKey size={17} className="mt-0.5 shrink-0" /> Ngưỡng và cấu trúc mốc đã khóa vì nhiệm vụ được kích hoạt hoặc đã có tiến độ. Bạn vẫn có thể chỉnh nội dung và mức thưởng.
         </p>
       )}
 
@@ -138,6 +138,39 @@ export function ChallengeMilestoneEditor({
                   onChange={(event) => update(index, { description: event.target.value })}
                 />
               </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label={`Điểm thưởng tại mốc ${index + 1}`}
+                  hint={isFinal ? "Để trống để dùng mức điểm thưởng ở Bước 2." : "Để trống nếu mốc này không thưởng điểm."}
+                >
+                  <Input
+                    aria-label={`Điểm thưởng tại mốc ${index + 1}`}
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={milestone.rewardPoints ?? ""}
+                    placeholder={isFinal ? "Dùng mức thưởng ở Bước 2" : "Không thưởng điểm"}
+                    onChange={(event) => update(index, { rewardPoints: event.target.value || undefined })}
+                  />
+                </Field>
+                <Field
+                  label={`Lượt chơi thưởng tại mốc ${index + 1}`}
+                  hint={isFinal ? "Để trống để dùng mức lượt chơi ở Bước 2." : "Để trống nếu mốc này không thưởng lượt."}
+                >
+                  <Input
+                    aria-label={`Lượt chơi thưởng tại mốc ${index + 1}`}
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value={milestone.rewardTurns ?? ""}
+                    placeholder={isFinal ? "Dùng mức thưởng ở Bước 2" : "Không thưởng lượt"}
+                    onChange={(event) => update(index, {
+                      rewardTurns: event.target.value === "" ? undefined : Number(event.target.value),
+                    })}
+                  />
+                </Field>
+              </div>
             </Card>
           );
         })}

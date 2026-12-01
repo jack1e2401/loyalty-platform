@@ -14,7 +14,7 @@ import type { MerchantChallengeDto } from "../../../api/challenges-types";
 import { useResource } from "../../../api/useResource";
 import { Button, Card, ErrorState, LoadingState, PageHeader, StatusText } from "../../../components/ui";
 import { useToken } from "../merchant-page-support";
-import { challengeGrantStatusLabel, challengeStatusLabel, challengeTypeLabel } from "./challenge-labels";
+import { challengeFinalRewardLabel, challengeGrantStatusLabel, challengeStatusLabel, challengeTypeLabel } from "./challenge-labels";
 import { MerchantChallengeStatusAction } from "./MerchantChallengeStatusAction";
 import { ChallengeParticipantsPanel } from "./ChallengeParticipantsPanel";
 import { dateTime, formatPts, Metric } from "./ChallengeDetailComponents";
@@ -106,9 +106,9 @@ export function MerchantChallengeDetailPage() {
           />
           <Metric
             icon={Gift}
-            label="Điểm thưởng cuối"
-            value={`${formatPts(challenge.rewardPoints)} điểm`}
-            detail="Trao khi hoàn thành toàn bộ mục tiêu."
+            label="Phần thưởng cuối"
+            value={challengeFinalRewardLabel(challenge)}
+            detail="Trao khi hoàn thành mốc cuối."
           />
           <Metric
             icon={Coins}
@@ -162,7 +162,7 @@ export function MerchantChallengeDetailPage() {
         />
         <Metric
           icon={CheckCircle}
-          label="Đã hoàn thành"
+          label="Đã nhận thưởng"
           value={challenge.completedCount.toLocaleString("vi-VN")}
         />
         <Metric

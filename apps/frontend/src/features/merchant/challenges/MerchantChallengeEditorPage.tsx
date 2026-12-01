@@ -6,6 +6,7 @@ import { createGamificationClient } from "../../../api/gamification-client";
 import type { ChallengeMilestoneInput, ChallengeRewardMode, ChallengeType, CreateChallengeInput, MerchantChallengeDto, UpdateChallengeInput } from "../../../api/challenges-types";
 import { useResource } from "../../../api/useResource";
 import { Button, Card, ErrorState, Field, Input, LoadingState, PageHeader, Select, Textarea } from "../../../components/ui";
+import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog";
 import { useToken } from "../merchant-page-support";
 import { challengeTypeLabel } from "./challenge-labels";
 import { ChallengeEditorStep } from "./ChallengeEditorStep";
@@ -85,7 +86,32 @@ function validate(step: number, form: Form, existing?: MerchantChallengeDto, mil
       return "Chỉ có thể tăng số suất sau khi nhiệm vụ đã kích hoạt.";
     }
   }
-  if (step === 3) return validateChallengeMilestones(milestones, form.targetValue);
+  if (step === 3) {
+    const structureError = validateChallengeMilestones(milestones, form.targetValue);
+    if (structureError) return structureError;
+
+    const hasRewardInput = milestones.some((milestone) =>
+      (milestone.rewardPoints !== undefined && milestone.rewardPoints.trim() !== "") ||
+      milestone.rewardTurns !== undefined,
+    );
+    let hasPositiveReward = false;
+    for (const [index, milestone] of milestones.entries()) {
+      if (milestone.rewardPoints !== undefined && milestone.rewardPoints.trim() !== "") {
+        const points = Number(milestone.rewardPoints);
+        if (!Number.isFinite(points) || points < 0) return `Điểm thưởng tại mốc ${index + 1} phải là số không âm.`;
+        if (points > 0) hasPositiveReward = true;
+      }
+      if (milestone.rewardTurns !== undefined) {
+        if (!Number.isInteger(milestone.rewardTurns) || milestone.rewardTurns < 0 || milestone.rewardTurns > 1000) {
+          return `Lượt chơi thưởng tại mốc ${index + 1} phải là số nguyên từ 0 đến 1.000.`;
+        }
+        if (milestone.rewardTurns > 0) hasPositiveReward = true;
+      }
+    }
+    if (hasRewardInput && !hasPositiveReward) {
+      return "Để bật thưởng theo mốc, hãy đặt điểm hoặc lượt chơi lớn hơn 0 ở ít nhất một mốc.";
+    }
+  }
   return "";
 }
 
@@ -94,6 +120,46 @@ function campaignGoal(form: Form) {
   if (form.type === "ORDER_COUNT") return `${value} đơn hàng`;
   if (form.type === "DAILY_CHECKIN") return `${value} ngày điểm danh`;
   return `${value} ₫ chi tiêu`;
+}
+
+function formatRewardParts(points: string | undefined, turns: number | undefined) {
+  const parts: string[] = [];
+  if (points !== undefined && Number(points) > 0) {
+    parts.push(`${Number(points).toLocaleString("vi-VN", { maximumFractionDigits: 12 })} điểm`);
+  }
+  if (turns !== undefined && turns > 0) {
+    parts.push(`${turns.toLocaleString("vi-VN")} lượt chơi`);
+  }
+  return parts.length ? parts.join(" + ") : "Không có thưởng";
+}
+
+function milestoneRewardSummary(
+  milestone: ChallengeMilestoneInput,
+  index: number,
+  form: Form,
+  milestones: ChallengeMilestoneInput[],
+) {
+  const isFinal = index === milestones.length - 1;
+  const points = milestone.rewardPoints?.trim()
+    ? milestone.rewardPoints
+    : isFinal && form.rewardMode !== "GAME_TURNS"
+      ? form.rewardPoints
+      : undefined;
+  const turns = milestone.rewardTurns !== undefined
+    ? milestone.rewardTurns
+    : isFinal && form.rewardMode !== "POINTS"
+      ? Number(form.rewardTurns)
+      : undefined;
+  return formatRewardParts(points, turns);
+}
+
+function finalRewardSummary(form: Form, milestones: ChallengeMilestoneInput[]) {
+  const finalIndex = milestones.length - 1;
+  return milestoneRewardSummary(milestones[finalIndex] ?? {
+    thresholdValue: form.targetValue,
+    title: "Mốc cuối",
+    description: "",
+  }, finalIndex, form, milestones);
 }
 
 export function MerchantChallengeEditorPage() {
@@ -110,6 +176,7 @@ export function MerchantChallengeEditorPage() {
   const [formChallengeId, setFormChallengeId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const resource = useResource(
     () => isNew ? Promise.resolve(null) : api.getMerchantChallenge(id, token, 1, 20),
     [isNew, id, token],
@@ -127,7 +194,13 @@ export function MerchantChallengeEditorPage() {
   useEffect(() => {
     if (challenge) {
       setForm(toForm(challenge));
-      setMilestones(challenge.milestones?.map(({ thresholdValue, title, description }) => ({ thresholdValue, title, description }))
+      setMilestones(challenge.milestones?.map(({ thresholdValue, title, description, rewardPoints, rewardTurns }) => ({
+        thresholdValue,
+        title,
+        description,
+        ...(rewardPoints !== undefined ? { rewardPoints } : {}),
+        ...(rewardTurns !== undefined ? { rewardTurns } : {}),
+      }))
         ?? buildDefaultChallengeMilestones(challenge.type, challenge.targetValue));
       setMilestonesTouched(true);
       setMilestoneNotice("");
@@ -157,7 +230,7 @@ export function MerchantChallengeEditorPage() {
     update("type", value);
     setMilestones(buildDefaultChallengeMilestones(value, form.targetValue));
     setMilestonesTouched(false);
-    setMilestoneNotice("Đã tạo lại các mốc phù hợp với loại nhiệm vụ mới.");
+    setMilestoneNotice("Đã tạo lại các mốc theo loại nhiệm vụ mới; phần thưởng riêng tại từng mốc đã được xóa.");
   }
 
   function updateMilestones(next: ChallengeMilestoneInput[]) {
@@ -173,12 +246,18 @@ export function MerchantChallengeEditorPage() {
     setStep((current) => Math.min(4, current + 1));
   }
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || confirmOpen) return;
     if (step < 4) { next(); return; }
     const invalidStep = [0, 1, 2, 3].find((index) => validate(index, form, challenge, milestones));
     if (invalidStep !== undefined) { setError(validate(invalidStep, form, challenge, milestones)); setStep(invalidStep); return; }
+    setError("");
+    setConfirmOpen(true);
+  }
+
+  async function saveConfirmed() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -224,11 +303,17 @@ export function MerchantChallengeEditorPage() {
   const titles = ["Thông tin nhiệm vụ", "Mục tiêu và điểm thưởng", "Thời hạn và ngân sách", "Các mốc tiến độ", "Rà soát nhiệm vụ"];
   const descriptions = [
     "Đặt tên ngắn gọn để thành viên dễ hiểu nhiệm vụ cần làm.",
-    "Chỉ mục tiêu cuối cùng mới trao điểm thưởng đã cấu hình.",
+    "Chọn mục tiêu và phần thưởng mặc định cho mốc cuối; có thể đặt thưởng riêng ở từng mốc.",
     "Chọn thời gian chạy và ngân sách dành cho chiến dịch.",
     "Thiết kế từng cột mốc để thành viên nhìn rõ hành trình hoàn thành.",
     "Kiểm tra cấu hình trước khi lưu nhiệm vụ dưới dạng bản nháp.",
   ];
+  const recipientSlotsIncrease = Boolean(challenge && canIncreaseLimit && form.limited && challenge.maxRewardRecipients !== null && Number(form.recipientLimit) > challenge.maxRewardRecipients);
+  const budgetIncrease = Boolean(challenge && decimalAtLeast(form.budgetTotal, challenge.budgetTotal) && !decimalAtLeast(challenge.budgetTotal, form.budgetTotal));
+  const editEffects = [
+    recipientSlotsIncrease ? " Tăng số suất có thể đưa thành viên đang hết suất vào hàng chờ xét thưởng." : "",
+    budgetIncrease ? " Tăng ngân sách có thể giúp cấp thưởng cho thành viên đang chờ ngân sách." : "",
+  ].join("");
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 pb-8">
@@ -254,7 +339,7 @@ export function MerchantChallengeEditorPage() {
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Mục tiêu"><Input disabled={locked} type="number" min="1" step="1" value={form.targetValue} onChange={(event) => updateTarget(event.target.value)} /></Field>
-              <Field label="Hình thức phần thưởng">
+              <Field label="Hình thức thưởng cuối">
                 <Select disabled={locked} value={form.rewardMode} onChange={(event) => update("rewardMode", event.target.value as ChallengeRewardMode)}>
                   <option value="POINTS">Chỉ thưởng điểm</option>
                   <option value="GAME_TURNS">Chỉ thưởng lượt chơi minigame</option>
@@ -269,14 +354,14 @@ export function MerchantChallengeEditorPage() {
                   <Field label="Số lượt chơi thưởng"><Input disabled={locked} type="number" min="1" step="1" value={form.rewardTurns} onChange={(event) => update("rewardTurns", event.target.value)} /></Field>
                   <Field label="Chiến dịch minigame nhận lượt">
                     <Select disabled={locked} value={form.gameCampaignId} onChange={(event) => update("gameCampaignId", event.target.value)}>
-                      <option value="">Tự động chọn minigame nổi bật đang chạy</option>
+                      <option value="">Tự động chọn minigame đang chạy (ưu tiên chiến dịch nổi bật)</option>
                       {gameCampaigns.map((g) => <option key={g.id} value={String(g.id)}>{g.title}</option>)}
                     </Select>
                   </Field>
                 </>
               )}
             </div>
-            <p className="rounded-2xl bg-[#f5f8f2] px-4 py-3 text-sm leading-6 text-[#5f7063]">Có thể cấu hình thưởng từng mốc riêng ở bước Các mốc hoặc trao thưởng khi hoàn thành toàn bộ mục tiêu.</p>
+            <p className="rounded-2xl bg-[#f5f8f2] px-4 py-3 text-sm leading-6 text-[#5f7063]">Phần thưởng này áp dụng ở mốc cuối. Có thể đặt thêm điểm hoặc lượt chơi riêng cho từng mốc ở bước tiếp theo; ngân sách tổng áp dụng cho phần thưởng điểm.</p>
           </>}
 
           {step === 2 && <>
@@ -297,7 +382,7 @@ export function MerchantChallengeEditorPage() {
               </Field>}
             </div>
             {challenge && <p className="text-sm muted">Đã sử dụng {Number(challenge.budgetSpent).toLocaleString("vi-VN")} điểm · Còn {Number(challenge.budgetRemaining).toLocaleString("vi-VN")} điểm.</p>}
-            {canIncreaseLimit && <p className="text-sm muted">Tăng số suất sẽ thông báo cho toàn bộ hội viên. Người hoàn thành trước được xét trước.</p>}
+            {canIncreaseLimit && <p className="text-sm muted">Tăng số suất sẽ đưa thành viên đã đạt mục tiêu nhưng hết suất vào hàng chờ xét thưởng theo thứ tự hoàn thành.</p>}
             <label className="flex min-h-12 items-center gap-3 rounded-2xl border border-[#e5ebe2] px-4 text-sm font-semibold text-[#435748]"><input className="size-4 accent-[#315e3d]" type="checkbox" checked={form.isFeatured} onChange={(event) => update("isFeatured", event.target.checked)} />Nổi bật trên cửa hàng</label>
           </>}
 
@@ -308,23 +393,23 @@ export function MerchantChallengeEditorPage() {
 
           {step === 4 && <>
             <Card className="space-y-4 bg-[#f8faf6] p-5">
-              <p className="text-sm font-semibold">Số suất thưởng · {form.limited ? Number(form.recipientLimit).toLocaleString("vi-VN") : "Không giới hạn"}</p>
+              <p className="text-sm font-semibold">Số suất thưởng cuối · {form.limited ? Number(form.recipientLimit).toLocaleString("vi-VN") : "Không giới hạn"}</p>
               <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Tên nhiệm vụ</p><p className="mt-1 font-extrabold text-[#20392a]">{form.title || "Chưa đặt tên"}</p></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Loại</p><p className="mt-1 font-semibold">{challengeTypeLabel(form.type)}</p></div>
                 <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Mục tiêu</p><p className="mt-1 font-semibold">{campaignGoal(form)}</p></div>
-                <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Thưởng cuối</p><p className="mt-1 font-semibold">{Number(form.rewardPoints).toLocaleString("vi-VN")} điểm</p></div>
+                <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Thưởng ở mốc cuối</p><p className="mt-1 font-semibold">{finalRewardSummary(form, milestones)}</p></div>
                 <div><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Ngân sách</p><p className="mt-1 font-semibold">{Number(form.budgetTotal).toLocaleString("vi-VN")} điểm</p></div>
                 <div className="sm:col-span-2"><p className="text-xs font-bold uppercase tracking-[.08em] text-[#738276]">Thời gian</p><p className="mt-1 font-semibold">{form.startsAt ? new Date(form.startsAt).toLocaleString("vi-VN") : "Chưa chọn"} → {form.endsAt ? new Date(form.endsAt).toLocaleString("vi-VN") : "Chưa chọn"}</p></div>
               </div>
               <div className="border-t border-[#e5ebe2] pt-4">
-                <div className="flex items-center justify-between gap-3"><p className="font-bold text-[#304735]">Hành trình tiến độ</p><span className="text-xs muted">{milestones.length} mốc · thưởng ở mục tiêu cuối</span></div>
+                <div className="flex items-center justify-between gap-3"><p className="font-bold text-[#304735]">Hành trình tiến độ</p><span className="text-xs muted">{milestones.length} mốc · thưởng điểm dùng chung ngân sách</span></div>
                 <ol className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {milestones.map((milestone, index) => <li key={`${index}-${milestone.thresholdValue}`} className="rounded-xl border border-[#e5ebe2] bg-white px-3 py-2.5"><p className="text-sm font-bold text-[#304735]">{index + 1}. {milestone.title || `Mốc ${index + 1}`}</p><p className="mt-0.5 text-xs muted">{campaignGoal({ ...form, targetValue: milestone.thresholdValue })}</p>{milestone.description && <p className="mt-1 text-xs leading-5 muted">{milestone.description}</p>}</li>)}
+                  {milestones.map((milestone, index) => <li key={`${index}-${milestone.thresholdValue}`} className="rounded-xl border border-[#e5ebe2] bg-white px-3 py-2.5"><p className="text-sm font-bold text-[#304735]">{index + 1}. {milestone.title || `Mốc ${index + 1}`}</p><p className="mt-0.5 text-xs muted">{campaignGoal({ ...form, targetValue: milestone.thresholdValue })}</p><p className="mt-1 text-xs font-semibold text-[#49654e]">Thưởng: {milestoneRewardSummary(milestone, index, form, milestones)}</p>{milestone.description && <p className="mt-1 text-xs leading-5 muted">{milestone.description}</p>}</li>)}
                 </ol>
               </div>
             </Card>
-            <p className="flex items-start gap-2 text-sm leading-6 text-[#637269]"><Check size={18} className="mt-0.5 shrink-0 text-[#4d8057]" />Nhiệm vụ mới sẽ được lưu thành bản nháp. Hãy kích hoạt riêng sau khi kiểm tra xong.</p>
+            <p className="flex items-start gap-2 text-sm leading-6 text-[#637269]"><Check size={18} className="mt-0.5 shrink-0 text-[#4d8057]" />{isNew ? "Nhiệm vụ mới sẽ được lưu thành bản nháp. Hãy kích hoạt riêng sau khi kiểm tra xong." : "Kiểm tra lại thay đổi trước khi lưu nhiệm vụ."}</p>
           </>}
         </ChallengeEditorStep>
 
@@ -338,6 +423,21 @@ export function MerchantChallengeEditorPage() {
           )}
         </div>
       </form>
+      <ConfirmActionDialog
+        open={confirmOpen}
+        onOpenChange={(nextOpen) => {
+          setConfirmOpen(nextOpen);
+          if (!nextOpen) setError("");
+        }}
+        title={isNew ? "Lưu nhiệm vụ nháp?" : "Lưu thay đổi nhiệm vụ?"}
+        description={isNew
+          ? `Tạo nhiệm vụ “${form.title.trim()}” ở trạng thái bản nháp. Nhiệm vụ chưa nhận tiến độ cho đến khi được kích hoạt.`
+          : `Cập nhật cấu hình mới cho nhiệm vụ “${form.title.trim() || challenge?.title}”. Trạng thái hiện tại được giữ nguyên.${editEffects}`}
+        confirmLabel={isNew ? "Lưu bản nháp" : "Lưu thay đổi"}
+        busy={busy}
+        error={error}
+        onConfirm={() => void saveConfirmed()}
+      />
     </div>
   );
 }

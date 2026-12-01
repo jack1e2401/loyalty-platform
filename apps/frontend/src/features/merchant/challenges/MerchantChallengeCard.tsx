@@ -2,7 +2,7 @@ import { ArrowUpRight, CalendarBlank, Coins, UsersThree } from "@phosphor-icons/
 import { Link } from "react-router-dom";
 import type { MerchantChallengeDto } from "../../../api/challenges-types";
 import { Card, StatusText } from "../../../components/ui";
-import { challengeStatusLabel, challengeTypeLabel } from "./challenge-labels";
+import { challengeFinalRewardLabel, challengeStatusLabel, challengeTypeLabel } from "./challenge-labels";
 import { MerchantChallengeActions, type MerchantChallengeAction } from "./MerchantChallengeActions";
 import { MerchantChallengeStatusAction } from "./MerchantChallengeStatusAction";
 
@@ -81,16 +81,16 @@ export function MerchantChallengeCard({
         <div>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-[#738276]">
             <Coins size={15} />
-            Điểm thưởng
+            Phần thưởng cuối
           </p>
-          <p className="mt-1 text-lg font-extrabold tabular-nums text-[#20392a]">
-            {formatNumber(challenge.rewardPoints)}
+          <p className="mt-1 break-words text-base font-extrabold leading-tight tabular-nums text-[#20392a]">
+            {challengeFinalRewardLabel(challenge)}
           </p>
         </div>
         <div>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-[#738276]">
             <UsersThree size={15} />
-            Hoàn thành
+            Đã nhận thưởng
           </p>
           <p className="mt-1 text-lg font-extrabold tabular-nums text-[#20392a]">
             {challenge.completedCount.toLocaleString("vi-VN")}
