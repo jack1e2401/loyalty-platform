@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -14,6 +14,31 @@ import {
   challengeStatusLabel,
   challengeTypeLabel,
 } from "../../../../apps/frontend/src/features/merchant/challenges/challenge-labels";
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+  if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+  }
+});
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -151,18 +176,18 @@ describe("merchant challenge CMS", () => {
       "Đã thu hồi",
     ]);
   });
-  it("shows the status action on each card and confirms before pausing", async () => {
+  it("shows the status action on each row and confirms before pausing", async () => {
     const { container } = renderMerchant();
     await screen.findByText("Đơn đầu tiên");
-    expect(screen.getByRole("option", { name: "Số đơn hàng" })).toBeInTheDocument();
-    expect(screen.getAllByText("Số đơn hàng").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Đang hoạt động").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("combobox", { name: "Lọc trạng thái" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Lọc loại nhiệm vụ" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Số đơn hàng/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Đang hoạt động").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("link", { name: "Xem chi tiết nhiệm vụ Đơn đầu tiên" })).toHaveAttribute(
       "href",
       "/merchant/challenges/6",
     );
-    expect(container.querySelector("table")).not.toBeInTheDocument();
-    expect(container.querySelector(".min-w-\\[1050px\\]")).not.toBeInTheDocument();
+    expect(container.querySelector("table")).toBeInTheDocument();
     const pause = screen.getByRole("button", { name: "Tạm dừng nhiệm vụ Đơn đầu tiên" });
     fireEvent.click(pause);
     const dialog = await screen.findByRole("dialog");
@@ -217,11 +242,7 @@ describe("merchant challenge CMS", () => {
   it("requires confirmation before archiving a challenge", async () => {
     renderMerchant();
     await screen.findByText("Đơn đầu tiên");
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Thao tác nhiệm vụ Đơn đầu tiên" }), {
-      button: 0,
-      ctrlKey: false,
-      pointerType: "mouse",
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác nhiệm vụ Đơn đầu tiên" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Lưu trữ" }));
     const dialog = await screen.findByRole("dialog");
     expect(mocks.archive).not.toHaveBeenCalled();
@@ -235,11 +256,7 @@ describe("merchant challenge CMS", () => {
     });
     renderMerchant();
     await screen.findByText("Đơn đầu tiên");
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Thao tác nhiệm vụ Đơn đầu tiên" }), {
-      button: 0,
-      ctrlKey: false,
-      pointerType: "mouse",
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác nhiệm vụ Đơn đầu tiên" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Xóa nhiệm vụ" }));
     const dialog = await screen.findByRole("dialog");
     expect(mocks.remove).not.toHaveBeenCalled();
