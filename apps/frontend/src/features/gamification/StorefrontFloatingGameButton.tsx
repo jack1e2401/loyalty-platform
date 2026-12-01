@@ -33,8 +33,8 @@ export function StorefrontFloatingGameButton({ slug }: { slug: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`fixed bottom-20 z-40 flex cursor-pointer items-center gap-2.5 rounded-full border-2 border-white/90 py-1.5 pl-1.5 pr-4 text-white shadow-xl transition-transform hover:scale-105 active:scale-95 md:bottom-7 ${
-          isLeft ? "left-5" : "right-5"
+        className={`fixed bottom-20 z-40 flex cursor-pointer items-center rounded-full border-2 border-white/90 p-1 text-white shadow-xl transition-transform hover:scale-105 active:scale-95 sm:gap-2.5 sm:py-1.5 sm:pl-1.5 sm:pr-4 md:bottom-7 ${
+          isLeft ? "left-4 sm:left-5" : "right-4 sm:right-5"
         }`}
         style={{
           background: `linear-gradient(135deg, ${color}, #F59E0B)`,
@@ -47,7 +47,7 @@ export function StorefrontFloatingGameButton({ slug }: { slug: string }) {
           alt=""
           className="h-11 w-11 rounded-full border border-white/80 bg-white object-cover"
         />
-        <div className="text-left">
+        <div className="hidden text-left sm:block">
           <div className="text-xs font-extrabold leading-tight tracking-wide">
             {primary.floatingButtonLabel || "Quay thưởng"}
           </div>
