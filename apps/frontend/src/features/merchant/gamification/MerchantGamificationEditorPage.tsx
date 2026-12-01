@@ -1,20 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  Alert,
-  Button,
-  Card,
-  Input,
-  InputNumber,
-  Select,
-  Space,
-  Switch,
-  Tabs,
-  Tag,
-  Typography,
-  message,
-} from "antd";
-import { ArrowLeft, FloppyDisk, Play, Sparkle } from "@phosphor-icons/react";
+import { Alert, Button, Card, Space, Tag, Typography, message } from "antd";
+import { ArrowLeft, FloppyDisk, Play, Question, Sparkle } from "@phosphor-icons/react";
 import { createCommerceClient } from "../../../api/commerce-http";
 import { createGamificationClient, translateGamificationError } from "../../../api/gamification-client";
 import type {
@@ -26,12 +13,13 @@ import type {
 } from "../../../api/gamification-types";
 import { useResource } from "../../../api/useResource";
 import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog";
-import { RichTextEditor } from "../../../components/ui/RichTextEditor";
 import { GiftBoxStage } from "../../gamification/GiftBoxStage";
 import { LuckyWheelStage, type StagePrizeItem } from "../../gamification/LuckyWheelStage";
 import { ScratchCardStage } from "../../gamification/ScratchCardStage";
 import { useToken } from "../merchant-page-support";
-import { MerchantGamificationPrizeList, type RewardOption } from "./MerchantGamificationPrizeList";
+import { MerchantGamificationFormTabs } from "./MerchantGamificationFormTabs";
+import { MerchantGamificationGuideDrawer } from "./MerchantGamificationGuideDrawer";
+import type { RewardOption } from "./MerchantGamificationPrizeList";
 
 const api = createGamificationClient();
 const commerce = createCommerceClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
@@ -94,6 +82,7 @@ export function MerchantGamificationEditorPage() {
 
   const [saving, setSaving] = useState(false);
   const [confirmActivate, setConfirmActivate] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [drySpinning, setDrySpinning] = useState(false);
   const [dryWinId, setDryWinId] = useState<number | null>(null);
   const [dryResultLabel, setDryResultLabel] = useState<string | null>(null);
@@ -302,6 +291,9 @@ export function MerchantGamificationEditorPage() {
           </div>
         </div>
         <Space>
+          <Button icon={<Question size={16} />} onClick={() => setGuideOpen(true)}>
+            Hướng dẫn
+          </Button>
           <Button type="default" loading={saving} icon={<FloppyDisk size={16} />} onClick={handleSaveAll}>
             Lưu nháp & giải thưởng
           </Button>
@@ -324,149 +316,48 @@ export function MerchantGamificationEditorPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <Card>
-            <Tabs
-              items={[
-                {
-                  key: "general",
-                  label: "1. Thông tin & Thể lệ",
-                  children: (
-                    <div className="space-y-4">
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Tên chiến dịch *</div>
-                        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Vòng quay Mùa Hè rực rỡ" />
-                      </div>
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Loại minigame</div>
-                          <Select<GameType>
-                            style={{ width: "100%" }}
-                            disabled={locked}
-                            value={gameType}
-                            onChange={setGameType}
-                            options={[
-                              { value: "LUCKY_WHEEL", label: "Vòng quay may mắn" },
-                              { value: "SCRATCH_CARD", label: "Thẻ cào may mắn" },
-                              { value: "GIFT_BOX", label: "Hộp quà bí ẩn" },
-                            ]}
-                          />
-                        </div>
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Màu chủ đạo</div>
-                          <div className="flex items-center gap-2">
-                            <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-8 w-10 cursor-pointer rounded border border-stone-300" />
-                            <Input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} />
-                          </div>
-                        </div>
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Bắt đầu</div>
-                          <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
-                        </div>
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Kết thúc</div>
-                          <Input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-                        </div>
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Mô tả ngắn</div>
-                        <Input.TextArea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-3">
-                        <div className="flex items-center justify-between sm:flex-col sm:items-start sm:gap-1">
-                          <span className="text-xs font-semibold text-stone-700">Hiện nút nổi Storefront</span>
-                          <Switch checked={floatingEnabled} onChange={setFloatingEnabled} />
-                        </div>
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Vị trí nút nổi</div>
-                          <Select<GameFloatingPosition>
-                            style={{ width: "100%" }}
-                            value={floatingPosition}
-                            onChange={setFloatingPosition}
-                            options={[
-                              { value: "RIGHT", label: "Góc phải" },
-                              { value: "LEFT", label: "Góc trái" },
-                            ]}
-                          />
-                        </div>
-                        <div>
-                          <div className="mb-1 text-xs font-semibold text-stone-700">Nhãn nút nổi</div>
-                          <Input value={floatingButtonLabel} onChange={(e) => setFloatingButtonLabel(e.target.value)} placeholder="Quay thưởng" />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Switch checked={isFeatured} onChange={setIsFeatured} />
-                        <span className="text-sm text-stone-700">Đặt làm chiến dịch nổi bật mặc định trên Storefront</span>
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Thể lệ chi tiết (Rich Text)</div>
-                        <RichTextEditor
-                          value={rulesHtml}
-                          onChange={setRulesHtml}
-                          onUploadImage={(file) => uploadMediaImage(file, token)}
-                          placeholder="Nhập thể lệ tham gia, điều kiện nhận thưởng..."
-                          minHeight={160}
-                        />
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  key: "turns",
-                  label: "2. Lượt chơi & Xác suất",
-                  children: (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Chế độ tính xác suất</div>
-                        <Select<GameProbabilityMode>
-                          style={{ width: "100%" }}
-                          disabled={locked}
-                          value={probabilityMode}
-                          onChange={setProbabilityMode}
-                          options={[
-                            { value: "BY_WEIGHT", label: "Theo trọng số (Weight)" },
-                            { value: "BY_REMAINING_STOCK", label: "Theo tồn kho còn lại" },
-                          ]}
-                        />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Bảo hiểm Pity (số lượt trượt tối đa)</div>
-                        <InputNumber style={{ width: "100%" }} min={1} max={100} value={pityThreshold} onChange={setPityThreshold} placeholder="Không bật" />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Lượt miễn phí khởi tạo</div>
-                        <InputNumber style={{ width: "100%" }} disabled={locked} min={0} max={100} value={initialFreeTurns} onChange={(v) => setInitialFreeTurns(Number(v ?? 0))} />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Lượt miễn phí mỗi ngày</div>
-                        <InputNumber style={{ width: "100%" }} disabled={locked} min={0} max={100} value={dailyFreeTurns} onChange={(v) => setDailyFreeTurns(Number(v ?? 0))} />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Số điểm để đổi 1 lượt</div>
-                        <InputNumber style={{ width: "100%" }} disabled={locked} min={1} value={turnPointCost} onChange={setTurnPointCost} placeholder="Không cho đổi điểm" />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Giới hạn đổi lượt / ngày</div>
-                        <InputNumber style={{ width: "100%" }} min={1} value={maxPointExchangePerDay} onChange={setMaxPointExchangePerDay} placeholder="Không giới hạn" />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold text-stone-700">Giới hạn tổng lượt chơi / ngày</div>
-                        <InputNumber style={{ width: "100%" }} min={1} value={maxPlaysPerDay} onChange={setMaxPlaysPerDay} placeholder="Không giới hạn" />
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  key: "prizes",
-                  label: `3. Giải thưởng (${prizes.length})`,
-                  children: (
-                    <MerchantGamificationPrizeList
-                      prizes={prizes}
-                      rewards={rewards}
-                      probabilityMode={probabilityMode}
-                      onChange={setPrizes}
-                    />
-                  ),
-                },
-              ]}
+            <MerchantGamificationFormTabs
+              locked={locked}
+              title={title}
+              setTitle={setTitle}
+              gameType={gameType}
+              setGameType={setGameType}
+              primaryColor={primaryColor}
+              setPrimaryColor={setPrimaryColor}
+              startsAt={startsAt}
+              setStartsAt={setStartsAt}
+              endsAt={endsAt}
+              setEndsAt={setEndsAt}
+              description={description}
+              setDescription={setDescription}
+              floatingEnabled={floatingEnabled}
+              setFloatingEnabled={setFloatingEnabled}
+              floatingPosition={floatingPosition}
+              setFloatingPosition={setFloatingPosition}
+              floatingButtonLabel={floatingButtonLabel}
+              setFloatingButtonLabel={setFloatingButtonLabel}
+              isFeatured={isFeatured}
+              setIsFeatured={setIsFeatured}
+              rulesHtml={rulesHtml}
+              setRulesHtml={setRulesHtml}
+              onUploadImage={(file) => uploadMediaImage(file, token)}
+              probabilityMode={probabilityMode}
+              setProbabilityMode={setProbabilityMode}
+              pityThreshold={pityThreshold}
+              setPityThreshold={setPityThreshold}
+              initialFreeTurns={initialFreeTurns}
+              setInitialFreeTurns={setInitialFreeTurns}
+              dailyFreeTurns={dailyFreeTurns}
+              setDailyFreeTurns={setDailyFreeTurns}
+              turnPointCost={turnPointCost}
+              setTurnPointCost={setTurnPointCost}
+              maxPointExchangePerDay={maxPointExchangePerDay}
+              setMaxPointExchangePerDay={setMaxPointExchangePerDay}
+              maxPlaysPerDay={maxPlaysPerDay}
+              setMaxPlaysPerDay={setMaxPlaysPerDay}
+              prizes={prizes}
+              setPrizes={setPrizes}
+              rewards={rewards}
             />
           </Card>
         </div>
@@ -517,6 +408,7 @@ export function MerchantGamificationEditorPage() {
         busy={saving}
         onConfirm={handleConfirmActivate}
       />
+      <MerchantGamificationGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }

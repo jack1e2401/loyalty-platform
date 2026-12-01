@@ -1,5 +1,6 @@
-import { Alert, Button, Card, Input, InputNumber, Select, Space, Tag } from "antd";
-import { Plus, Trash } from "@phosphor-icons/react";
+import { useState } from "react";
+import { Alert, Button, Card, Input, InputNumber, Select, Space, Switch, Tag, Tooltip } from "antd";
+import { Plus, Question, Trash } from "@phosphor-icons/react";
 import type { GamePrizeInput, GamePrizeType, GameProbabilityMode } from "../../../api/gamification-types";
 
 export interface RewardOption {
@@ -28,6 +29,8 @@ interface Props {
 }
 
 export function MerchantGamificationPrizeList({ prizes, rewards, probabilityMode, onChange }: Props) {
+  const hasStockConfig = prizes.some((p) => p.virtualStock !== null || p.maxAwards !== null);
+  const [showAdvanced, setShowAdvanced] = useState(hasStockConfig);
   const totalWeight = prizes.reduce((sum, p) => sum + (p.weight || 0), 0);
 
   function updateRow(idx: number, patch: Partial<GamePrizeInput>) {
@@ -70,10 +73,17 @@ export function MerchantGamificationPrizeList({ prizes, rewards, probabilityMode
         showIcon
         message={
           probabilityMode === "BY_WEIGHT"
-            ? `Đang dùng chế độ Trọng số (Tổng trọng số hiện tại: ${totalWeight}).`
-            : "Đang dùng chế độ Theo tồn kho còn lại (ô không giới hạn sẽ chia đều phần còn lại)."
+            ? `Đang tính xác suất theo Trọng số (Tổng trọng số: ${totalWeight}).`
+            : "Đang tính xác suất theo Tồn kho còn lại (ô không giới hạn sẽ chia đều phần còn lại)."
         }
       />
+
+      <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
+        <span className="text-xs font-medium text-stone-700">
+          Hiện cấu hình nâng cao (Tồn kho ảo &amp; Giới hạn trúng tối đa)
+        </span>
+        <Switch size="small" checked={showAdvanced || hasStockConfig} onChange={setShowAdvanced} />
+      </div>
 
       {prizes.map((prize, idx) => {
         const pct = totalWeight > 0 ? ((prize.weight / totalWeight) * 100).toFixed(1) : "0.0";
@@ -175,7 +185,12 @@ export function MerchantGamificationPrizeList({ prizes, rewards, probabilityMode
 
               <Space className="sm:col-span-2" wrap>
                 <div>
-                  <div className="mb-1 text-xs font-medium text-stone-600">Trọng số</div>
+                  <div className="mb-1 flex items-center gap-1 text-xs font-medium text-stone-600">
+                    <span>Trọng số</span>
+                    <Tooltip title="Độ lớn cơ hội trúng tương đối giữa các ô. Tỉ lệ = Trọng số ô / Tổng trọng số.">
+                      <Question size={13} className="cursor-help text-stone-400" />
+                    </Tooltip>
+                  </div>
                   <InputNumber
                     min={0}
                     max={100000}
@@ -183,24 +198,38 @@ export function MerchantGamificationPrizeList({ prizes, rewards, probabilityMode
                     onChange={(val) => updateRow(idx, { weight: Number(val ?? 0) })}
                   />
                 </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-stone-600">Tồn kho ảo (trống = vô hạn)</div>
-                  <InputNumber
-                    min={0}
-                    value={prize.virtualStock}
-                    placeholder="Không giới hạn"
-                    onChange={(val) => updateRow(idx, { virtualStock: val === null ? null : Number(val) })}
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-stone-600">Giới hạn trúng tối đa</div>
-                  <InputNumber
-                    min={0}
-                    value={prize.maxAwards}
-                    placeholder="Không giới hạn"
-                    onChange={(val) => updateRow(idx, { maxAwards: val === null ? null : Number(val) })}
-                  />
-                </div>
+                {showAdvanced || hasStockConfig ? (
+                  <>
+                    <div>
+                      <div className="mb-1 flex items-center gap-1 text-xs font-medium text-stone-600">
+                        <span>Tồn kho ảo</span>
+                        <Tooltip title="Tổng số lần ô này có thể trúng trong chiến dịch. Để trống = không giới hạn.">
+                          <Question size={13} className="cursor-help text-stone-400" />
+                        </Tooltip>
+                      </div>
+                      <InputNumber
+                        min={0}
+                        value={prize.virtualStock}
+                        placeholder="Không giới hạn"
+                        onChange={(val) => updateRow(idx, { virtualStock: val === null ? null : Number(val) })}
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1 flex items-center gap-1 text-xs font-medium text-stone-600">
+                        <span>Giới hạn trúng tối đa</span>
+                        <Tooltip title="Trần cứng số giải tối đa được phép trao cho ô này. Để trống = không giới hạn.">
+                          <Question size={13} className="cursor-help text-stone-400" />
+                        </Tooltip>
+                      </div>
+                      <InputNumber
+                        min={0}
+                        value={prize.maxAwards}
+                        placeholder="Không giới hạn"
+                        onChange={(val) => updateRow(idx, { maxAwards: val === null ? null : Number(val) })}
+                      />
+                    </div>
+                  </>
+                ) : null}
               </Space>
             </div>
           </Card>

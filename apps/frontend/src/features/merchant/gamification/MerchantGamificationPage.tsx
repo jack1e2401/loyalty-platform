@@ -15,12 +15,13 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Plus, Play, Pause, StopCircle, PencilSimple, ClockCounterClockwise } from "@phosphor-icons/react";
+import { Plus, Play, Pause, StopCircle, PencilSimple, ClockCounterClockwise, Question } from "@phosphor-icons/react";
 import { createGamificationClient, translateGamificationError } from "../../../api/gamification-client";
 import type { GameCampaignDto, GameCampaignStatus, GamePlayLogDto, GameType } from "../../../api/gamification-types";
 import { useResource } from "../../../api/useResource";
 import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog";
 import { useToken } from "../merchant-page-support";
+import { MerchantGamificationGuideDrawer } from "./MerchantGamificationGuideDrawer";
 
 const api = createGamificationClient();
 
@@ -54,6 +55,7 @@ export function MerchantGamificationPage() {
   const [pendingStatus, setPendingStatus] = useState<{ campaign: GameCampaignDto; nextStatus: GameCampaignStatus } | null>(null);
   const [busy, setBusy] = useState(false);
   const [logsTarget, setLogsTarget] = useState<GameCampaignDto | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const listRes = useResource(
     () => api.listMerchantCampaigns({ q, status: statusFilter, gameType: gameTypeFilter, page, limit: 15 }, token),
@@ -204,11 +206,16 @@ export function MerchantGamificationPage() {
             Quản lý các chiến dịch vòng quay may mắn, thẻ cào và hộp quà bí ẩn gắn với phần thưởng thực.
           </Typography.Text>
         </div>
-        <Link to="/merchant/gamification/new">
-          <Button type="primary" size="large" icon={<Plus size={16} />}>
-            Tạo minigame mới
+        <Space>
+          <Button size="large" icon={<Question size={16} />} onClick={() => setGuideOpen(true)}>
+            Hướng dẫn cấu hình
           </Button>
-        </Link>
+          <Link to="/merchant/gamification/new">
+            <Button type="primary" size="large" icon={<Plus size={16} />}>
+              Tạo minigame mới
+            </Button>
+          </Link>
+        </Space>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -332,6 +339,7 @@ export function MerchantGamificationPage() {
           ]}
         />
       </Drawer>
+      <MerchantGamificationGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }
