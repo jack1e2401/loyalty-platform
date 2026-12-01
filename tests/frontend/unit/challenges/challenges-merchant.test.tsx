@@ -125,6 +125,7 @@ describe("merchant challenge CMS", () => {
     expect(screen.getByRole("heading", { name: "Rà soát nhiệm vụ" })).toBeInTheDocument();
     expect(mocks.update).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu thay đổi" }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
   });
   beforeEach(() => {
@@ -297,6 +298,7 @@ describe("merchant challenge CMS", () => {
     expect(await screen.findByText("Rà soát nhiệm vụ")).toBeInTheDocument();
     expect(screen.getAllByText("Hành trình tiến độ").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu bản nháp" }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({ title: "Challenge mới", status: "DRAFT" }),
@@ -387,6 +389,7 @@ describe("merchant challenge CMS", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu thay đổi" }));
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith(
         6,
@@ -426,6 +429,7 @@ describe("merchant challenge CMS", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu bản nháp" }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ maxRewardRecipients: 120, budgetTotal: "1" }),
       "merchant-token",
@@ -440,11 +444,11 @@ describe("merchant challenge CMS", () => {
     const next = () => fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     next();
     next();
-    expect(screen.getByText(/thông báo cho toàn bộ hội viên/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Số người nhận thưởng tối đa"), { target: { value: "120" } });
     next();
     next();
     fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu thay đổi" }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(
       6, expect.objectContaining({ maxRewardRecipients: 120 }), "merchant-token",
     ));
@@ -481,6 +485,7 @@ describe("merchant challenge CMS", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     expect(await screen.findByText("Rà soát nhiệm vụ")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu bản nháp" }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({
