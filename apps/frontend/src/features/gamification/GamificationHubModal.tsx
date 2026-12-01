@@ -6,7 +6,6 @@ import { useAuthSession } from "../../api/auth-session";
 import { createGamificationClient, translateGamificationError } from "../../api/gamification-client";
 import type { GameCampaignDto, MemberGameStateResponse, PlayGameResponse } from "../../api/gamification-types";
 import { useResource } from "../../api/useResource";
-import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
 import { RichTextContent } from "../../components/ui/RichTextContent";
 import { GiftBoxStage } from "./GiftBoxStage";
 import { LuckyWheelStage, type StagePrizeItem } from "./LuckyWheelStage";
@@ -334,15 +333,25 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
         />
       </Modal>
 
-      <ConfirmActionDialog
+      <Modal
         open={confirmExchange}
-        onOpenChange={setConfirmExchange}
+        zIndex={1100}
+        centered
         title="Đổi điểm lấy lượt chơi?"
-        description={`Bạn sẽ dùng ${activeCampaign.turnPointCost ?? 0} điểm tích lũy để đổi thêm 1 lượt chơi cho "${activeCampaign.title}".`}
-        confirmLabel="Xác nhận đổi"
-        busy={exchangeBusy}
-        onConfirm={handleExchangeOneTurn}
-      />
+        okText="Xác nhận đổi"
+        cancelText="Hủy"
+        confirmLoading={exchangeBusy}
+        cancelButtonProps={{ disabled: exchangeBusy }}
+        onOk={handleExchangeOneTurn}
+        onCancel={() => {
+          if (!exchangeBusy) setConfirmExchange(false);
+        }}
+      >
+        <p className="text-sm text-stone-600">
+          Bạn sẽ dùng <strong>{activeCampaign.turnPointCost ?? 0} điểm</strong> tích lũy để đổi thêm{" "}
+          <strong>1 lượt chơi</strong> cho &ldquo;{activeCampaign.title}&rdquo;.
+        </p>
+      </Modal>
     </>
   );
 }
