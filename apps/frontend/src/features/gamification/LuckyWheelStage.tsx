@@ -67,11 +67,6 @@ export function LuckyWheelStage({
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
-  const prefersReduced =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   const safePrizes = useMemo(
     () =>
       prizes.length >= 2
@@ -113,11 +108,11 @@ export function LuckyWheelStage({
     const startDeg = rotationRef.current;
     const currentMod = ((startDeg % 360) + 360) % 360;
     const delta = (desiredOffset - currentMod + 360) % 360;
-    const totalSpin = (prefersReduced ? 360 : 360 * 7) + delta;
+    const totalSpin = 360 * 5 + delta;
 
-    const anticipationMs = prefersReduced ? 0 : 280;
-    const spinMs = prefersReduced ? 800 : 9500;
-    const backPull = prefersReduced ? 0 : 10;
+    const anticipationMs = 240;
+    const spinMs = 5500;
+    const backPull = 9;
 
     let rafId = 0;
     let lastPegIndex = Math.floor(startDeg / currentSliceAngle);
@@ -136,11 +131,11 @@ export function LuckyWheelStage({
       } else {
         const spinElapsed = Math.min(spinMs, elapsed - anticipationMs);
         const t = spinElapsed / spinMs;
-        // Gentle cruise + long gradual deceleration (~6s active spin + ~3.5s slow-down)
+        // Smooth launch + steady readable spin + gradual 2s deceleration
         const ramp = t < 0.08 ? Math.sin((t / 0.08) * Math.PI * 0.5) : 1;
-        const coast = 1 - Math.pow(1 - t, 2.05);
+        const coast = 1 - Math.pow(1 - t, 2.15);
         const eased = t < 0.08 ? coast * (0.35 + 0.65 * ramp) : coast;
-        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.35));
+        speedFactor = Math.max(0.15, Math.pow(1 - t, 1.4));
         currentDeg = startDeg - backPull + (totalSpin + backPull) * eased;
       }
 
@@ -150,13 +145,11 @@ export function LuckyWheelStage({
       const pegIndex = Math.floor(currentDeg / currentSliceAngle);
       if (pegIndex !== lastPegIndex && elapsed >= anticipationMs) {
         lastPegIndex = pegIndex;
-        if (!prefersReduced) {
-          const kickAngle = Math.round(-16 - 14 * speedFactor);
-          const resetMs = Math.round(70 + 110 * (1 - speedFactor));
-          setFlapperAngle(kickAngle);
-          window.clearTimeout(flapperResetTimer);
-          flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), resetMs);
-        }
+        const kickAngle = Math.round(-16 - 14 * speedFactor);
+        const resetMs = Math.round(65 + 105 * (1 - speedFactor));
+        setFlapperAngle(kickAngle);
+        window.clearTimeout(flapperResetTimer);
+        flapperResetTimer = window.setTimeout(() => setFlapperAngle(0), resetMs);
         playWheelTickSound(mutedRef.current);
       }
 
@@ -168,7 +161,7 @@ export function LuckyWheelStage({
         const isWin = winningPrize.prizeType !== "NO_PRIZE";
         playWheelWinSound(mutedRef.current, isWin);
         if (isWin && confettiRef.current) {
-          stopConfetti = launchCanvasConfetti(confettiRef.current, prefersReduced);
+          stopConfetti = launchCanvasConfetti(confettiRef.current, false);
         }
         onAnimEndRef.current?.();
       }
@@ -181,7 +174,7 @@ export function LuckyWheelStage({
       window.clearTimeout(flapperResetTimer);
       stopConfetti?.();
     };
-  }, [spinning, winningPrizeId, prefersReduced]);
+  }, [spinning, winningPrizeId]);
 
   return (
     <div className="relative flex w-full flex-col items-center gap-4">

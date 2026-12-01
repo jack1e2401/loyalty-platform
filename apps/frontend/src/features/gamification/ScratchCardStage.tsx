@@ -38,11 +38,6 @@ export function ScratchCardStage({
   const onAnimEndRef = useRef(onAnimationEnd);
   onAnimEndRef.current = onAnimationEnd;
 
-  const prefersReduced =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   const winningPrize = prizes.find((p) => p.id === winningPrizeId) ?? null;
 
   const paintFoil = useCallback(() => {
@@ -100,10 +95,10 @@ export function ScratchCardStage({
     const isWin = winningPrize?.prizeType !== "NO_PRIZE";
     playWheelWinSound(false, isWin);
     if (isWin && confettiRef.current) {
-      launchCanvasConfetti(confettiRef.current, prefersReduced);
+      launchCanvasConfetti(confettiRef.current, false);
     }
     onAnimEndRef.current?.();
-  }, [winningPrize, prefersReduced]);
+  }, [winningPrize]);
 
   function measureScratched(): number {
     const canvas = foilRef.current;

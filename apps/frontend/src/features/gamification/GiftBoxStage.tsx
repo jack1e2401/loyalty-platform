@@ -34,11 +34,6 @@ export function GiftBoxStage({
   const onAnimEndRef = useRef(onAnimationEnd);
   onAnimEndRef.current = onAnimationEnd;
 
-  const prefersReduced =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   const winningPrize = prizes.find((p) => p.id === winningPrizeId) ?? null;
 
   const decoyPrizes = useMemo(
@@ -50,7 +45,7 @@ export function GiftBoxStage({
     if (!spinning || winningPrizeId === null) return;
 
     setOpened(false);
-    const shakeMs = prefersReduced ? 300 : 1250;
+    const shakeMs = 1250;
     const startTime = performance.now();
     let rafId = 0;
     let lastTick = 0;
@@ -59,12 +54,10 @@ export function GiftBoxStage({
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / shakeMs);
 
-      if (!prefersReduced) {
-        const amp = 6 + 10 * t;
-        const deg = Math.sin(t * Math.PI * 14) * amp;
-        const scale = 1 + 0.08 * t + Math.abs(Math.sin(t * Math.PI * 7)) * 0.04;
-        setShakeStyle({ deg, scale });
-      }
+      const amp = 6 + 10 * t;
+      const deg = Math.sin(t * Math.PI * 14) * amp;
+      const scale = 1 + 0.08 * t + Math.abs(Math.sin(t * Math.PI * 7)) * 0.04;
+      setShakeStyle({ deg, scale });
 
       if (now - lastTick > 145 && t < 0.92) {
         lastTick = now;
@@ -80,7 +73,7 @@ export function GiftBoxStage({
         const isWin = winningPrize?.prizeType !== "NO_PRIZE";
         playWheelWinSound(false, isWin);
         if (isWin && confettiRef.current) {
-          launchCanvasConfetti(confettiRef.current, prefersReduced);
+          launchCanvasConfetti(confettiRef.current, false);
         }
         window.setTimeout(() => onAnimEndRef.current?.(), 350);
       }
@@ -88,7 +81,7 @@ export function GiftBoxStage({
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [spinning, winningPrizeId, winningPrize, prefersReduced]);
+  }, [spinning, winningPrizeId, winningPrize]);
 
   function handlePick(index: number) {
     if (disabled || spinning) return;
