@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Button, Card, List, Modal, Select, Space, Statistic, Tabs, Tag, message } from "antd";
+import { Alert, Button, Card, Empty, Modal, Select, Space, Spin, Statistic, Tabs, Tag, message } from "antd";
 import { Coins, Gift, Sparkle, Ticket } from "@phosphor-icons/react";
 import { useAuthSession } from "../../api/auth-session";
 import { createGamificationClient, translateGamificationError } from "../../api/gamification-client";
@@ -279,22 +279,20 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
                     </Card>
                   ) : null}
                   <Card size="small" title="Danh sách giải thưởng">
-                    <List
-                      size="small"
-                      dataSource={activeCampaign.prizes ?? []}
-                      renderItem={(p) => (
-                        <List.Item>
+                    <ul className="divide-y divide-stone-100">
+                      {(activeCampaign.prizes ?? []).map((p) => (
+                        <li key={p.id} className="flex items-center justify-between py-2">
                           <Space>
                             <span
                               className="inline-block h-3.5 w-3.5 rounded-full border border-stone-200"
                               style={{ backgroundColor: p.colorHex }}
                             />
-                            <span className="font-medium">{p.label}</span>
-                            <Tag>{p.prizeType}</Tag>
+                            <span className="font-medium text-stone-800">{p.label}</span>
                           </Space>
-                        </List.Item>
-                      )}
-                    />
+                          <Tag>{p.prizeType}</Tag>
+                        </li>
+                      ))}
+                    </ul>
                   </Card>
                 </div>
               ),
@@ -304,27 +302,27 @@ export function GamificationHubModal({ slug, campaigns, open, onClose }: Props) 
                   {
                     key: "history",
                     label: "Lịch sử trúng",
-                    children: (
-                      <List
-                        size="small"
-                        loading={historyRes.loading}
-                        dataSource={historyRes.data?.items ?? []}
-                        locale={{ emptyText: "Bạn chưa có lượt chơi nào." }}
-                        renderItem={(item) => (
-                          <List.Item>
-                            <List.Item.Meta
-                              title={
-                                <Space>
-                                  <span>{item.prizeLabel}</span>
-                                  {item.wasPityTriggered ? <Tag color="purple">Pity</Tag> : null}
-                                </Space>
-                              }
-                              description={new Date(item.createdAt).toLocaleString("vi-VN")}
-                            />
+                    children: historyRes.loading ? (
+                      <div className="flex justify-center py-8"><Spin /></div>
+                    ) : (historyRes.data?.items ?? []).length === 0 ? (
+                      <Empty description="Bạn chưa có lượt chơi nào." image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                    ) : (
+                      <ul className="divide-y divide-stone-100">
+                        {(historyRes.data?.items ?? []).map((item) => (
+                          <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                            <div>
+                              <div className="flex items-center gap-2 font-medium text-stone-800">
+                                <span>{item.prizeLabel}</span>
+                                {item.wasPityTriggered ? <Tag color="purple">Pity</Tag> : null}
+                              </div>
+                              <div className="text-xs text-stone-500">
+                                {new Date(item.createdAt).toLocaleString("vi-VN")}
+                              </div>
+                            </div>
                             <Tag color={item.prizeType === "NO_PRIZE" ? "default" : "success"}>{item.prizeType}</Tag>
-                          </List.Item>
-                        )}
-                      />
+                          </li>
+                        ))}
+                      </ul>
                     ),
                   },
                 ]
