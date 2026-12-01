@@ -68,7 +68,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   return (
     <select
       className={cn(
-        "h-11 w-full rounded-xl bg-[#f7f9f5] px-4 text-sm text-[#26352f] outline-none ring-1 ring-[#e4eae2] focus:ring-2 focus:ring-[#a8cdb0]",
+        "h-11 w-full rounded-xl bg-[#f7f9f5] px-4 py-2.5 text-sm leading-5 text-[#26352f] outline-none ring-1 ring-[#e4eae2] transition focus:ring-2 focus:ring-[#a8cdb0]",
         className,
       )}
       {...props}

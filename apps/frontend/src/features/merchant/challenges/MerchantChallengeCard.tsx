@@ -40,7 +40,7 @@ export function MerchantChallengeCard({
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border,#e3e9e1)] p-5 shadow-sm transition sm:p-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="rounded-full bg-[#eff4ec] px-3 py-1 text-xs font-bold text-[#49654e]">
             {challengeTypeLabel(challenge.type)}
@@ -92,7 +92,7 @@ export function MerchantChallengeCard({
             <UsersThree size={15} />
             Đã nhận thưởng
           </p>
-          <p className="mt-1 text-lg font-extrabold tabular-nums text-[#20392a]">
+          <p className="mt-1 text-base font-extrabold leading-tight tabular-nums text-[#20392a]">
             {challenge.completedCount.toLocaleString("vi-VN")}
           </p>
         </div>

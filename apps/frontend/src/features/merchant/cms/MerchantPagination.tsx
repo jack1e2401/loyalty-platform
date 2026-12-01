@@ -34,8 +34,12 @@ export function MerchantPagination({ page, limit, totalItems, onChange }: Props)
           onClick={() => onChange(page + 1, limit)}>Sau</Button>
         <label className="ml-2 flex items-center gap-2 text-sm">
           <span className="sr-only">Số dòng mỗi trang</span>
-          <select aria-label="Số dòng mỗi trang" value={limit} className="rounded-lg border border-[#dbe3d9] bg-white p-2"
-            onChange={(event) => onChange(1, Number(event.target.value))}>
+          <select
+            aria-label="Số dòng mỗi trang"
+            value={limit}
+            className="h-9 rounded-full border border-[#dce6da] bg-white px-3 text-xs font-bold text-[#335e3d] outline-none transition hover:bg-[#f7faf5] focus-visible:ring-2 focus-visible:ring-[#a8cdb0]"
+            onChange={(event) => onChange(1, Number(event.target.value))}
+          >
             {[10, 20, 50].map((size) => <option key={size} value={size}>{size} / trang</option>)}
           </select>
         </label>

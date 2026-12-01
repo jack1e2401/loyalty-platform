@@ -44,8 +44,8 @@ export function MerchantChallengeStatusAction({
     <>
       <Button
         type="button"
-        size="sm"
         variant={isActive ? "outline" : "secondary"}
+        className="h-10 px-4 text-sm"
         aria-label={`${label} nhiệm vụ ${challenge.title}`}
         onClick={() => {
           setError("");

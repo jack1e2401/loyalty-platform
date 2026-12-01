@@ -1,7 +1,7 @@
 import { MerchantPagination } from "../cms/MerchantPagination";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Question } from "@phosphor-icons/react";
+import { MagnifyingGlass, Question } from "@phosphor-icons/react";
 import { createChallengesClient, translateChallengeError } from "../../../api/challenges-client";
 import type {
   ChallengeEffectiveStatus,
@@ -152,13 +152,21 @@ export function MerchantChallengesPage() {
       )}
 
       <div className="surface rounded-2xl border border-[var(--color-border,#e3e9e1)] p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-[minmax(14rem,1.3fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
-          <Input
-            aria-label="Tìm nhiệm vụ"
-            placeholder="Tìm theo tên nhiệm vụ…"
-            value={q}
-            onChange={(event) => updateSearchParam("q", event.target.value)}
-          />
+        <div className="grid items-center gap-3 md:grid-cols-[minmax(14rem,1.4fr)_minmax(11rem,1fr)_minmax(11rem,1fr)]">
+          <div className="relative">
+            <MagnifyingGlass
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7c8c80]"
+            />
+            <Input
+              aria-label="Tìm nhiệm vụ"
+              placeholder="Tìm theo tên nhiệm vụ…"
+              value={q}
+              onChange={(event) => updateSearchParam("q", event.target.value)}
+              className="pl-10"
+            />
+          </div>
           <Select
             aria-label="Lọc trạng thái"
             value={status}
