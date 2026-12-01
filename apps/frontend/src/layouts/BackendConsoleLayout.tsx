@@ -39,7 +39,7 @@ const merchantGroups = [
     icon: Crown,
     links: [
       ["/merchant/loyalty/history", "Chính sách điểm & Hạng"],
-      ["/merchant/loyalty/config", "Cấu hình chính sách"],
+      ["/merchant/loyalty/config?mode=edit", "Cấu hình chính sách"],
       ["/merchant/loyalty/members", "Điểm của thành viên"],
       ["/merchant/loyalty/transactions", "Lịch sử giao dịch điểm"],
       ["/merchant/vouchers", "Voucher & Quà tặng"],
@@ -261,8 +261,10 @@ export function BackendConsoleLayout() {
 
                   <div id={groupId} hidden={!isExpanded} className="ml-3.5 space-y-0.5 border-l border-white/10 py-1 pl-3">
                     {group.links.map(([to, label]) => {
+                      const basePath = to.split("?")[0];
                       const isRewardsQueue = to === "/merchant/orders?tab=rewards";
                       const isOrdersMain = to === "/merchant/orders";
+                      const isLoyaltyConfig = basePath === "/merchant/loyalty/config";
                       const onRewardsTab =
                         location.pathname === "/merchant/orders" && location.search.includes("tab=rewards");
 
@@ -273,7 +275,7 @@ export function BackendConsoleLayout() {
                           end={to === "/merchant"}
                           onClick={() => setMenuOpen(false)}
                           onClickCapture={(event) => {
-                            if (loyaltyConfigDirty && to !== location.pathname) {
+                            if (loyaltyConfigDirty && basePath !== location.pathname) {
                               event.preventDefault();
                               event.stopPropagation();
                               window.alert("Vui lòng lưu cấu hình trước khi rời trang.");
@@ -284,7 +286,9 @@ export function BackendConsoleLayout() {
                               ? onRewardsTab
                               : isOrdersMain
                                 ? isActive && !onRewardsTab
-                                : isActive;
+                                : isLoyaltyConfig
+                                  ? location.pathname === "/merchant/loyalty/config"
+                                  : isActive;
                             return cn(
                               "group flex h-8.5 items-center gap-2 rounded-md px-2.5 text-[12.5px] font-normal text-white/65 transition duration-150 hover:bg-white/[0.06] hover:text-white",
                               active && "bg-white/[0.12] text-white font-medium shadow-2xs",
@@ -296,7 +300,9 @@ export function BackendConsoleLayout() {
                               ? onRewardsTab
                               : isOrdersMain
                                 ? isActive && !onRewardsTab
-                                : isActive;
+                                : isLoyaltyConfig
+                                  ? location.pathname === "/merchant/loyalty/config"
+                                  : isActive;
                             return (
                               <>
                                 <span
