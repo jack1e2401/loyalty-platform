@@ -16,6 +16,7 @@ import { ConfirmActionDialog } from "../../components/ui/ConfirmActionDialog";
 import { CmsFilterBar, CmsPageHeader, CmsStatCard } from "../merchant/cms";
 import { MerchantPagination } from "../merchant/cms/MerchantPagination";
 import { EventFormDrawer } from "./EventFormDrawer";
+import { EventDetailDrawer } from "./EventDetailDrawer";
 import { MerchantEventsTable } from "./MerchantEventsTable";
 
 const eventsApi = createEventsClient();
@@ -36,6 +37,7 @@ export function MerchantEventsPage() {
   const [storeSlug, setStoreSlug] = useState<string | null>(null);
 
   const [formTarget, setFormTarget] = useState<MerchantEventDto | "new" | null>(null);
+  const [detailTarget, setDetailTarget] = useState<MerchantEventDto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MerchantEventDto | null>(null);
   const [publishTarget, setPublishTarget] = useState<MerchantEventDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -247,6 +249,7 @@ export function MerchantEventsPage() {
             items={items}
             storeSlug={storeSlug}
             busy={busy}
+            onViewDetail={(target) => setDetailTarget(target)}
             onEdit={(target) => {
               setFormError("");
               setFormTarget(target);
@@ -279,6 +282,16 @@ export function MerchantEventsPage() {
         error={formError}
         onClose={() => setFormTarget(null)}
         onSubmit={handleSaveEvent}
+      />
+
+      <EventDetailDrawer
+        event={detailTarget}
+        storeSlug={storeSlug}
+        onClose={() => setDetailTarget(null)}
+        onEdit={(target) => {
+          setFormError("");
+          setFormTarget(target);
+        }}
       />
 
       <ConfirmActionDialog

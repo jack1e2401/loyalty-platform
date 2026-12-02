@@ -22,6 +22,7 @@ import { useResource } from "../../../api/useResource";
 import { ConfirmActionDialog } from "../../../components/ui/ConfirmActionDialog";
 import { useToken } from "../merchant-page-support";
 import { MerchantGamificationGuideDrawer } from "./MerchantGamificationGuideDrawer";
+import { GameCampaignDetailDrawer } from "./GameCampaignDetailDrawer";
 
 const api = createGamificationClient();
 
@@ -55,6 +56,7 @@ export function MerchantGamificationPage() {
   const [pendingStatus, setPendingStatus] = useState<{ campaign: GameCampaignDto; nextStatus: GameCampaignStatus } | null>(null);
   const [busy, setBusy] = useState(false);
   const [logsTarget, setLogsTarget] = useState<GameCampaignDto | null>(null);
+  const [detailTarget, setDetailTarget] = useState<GameCampaignDto | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
   const listRes = useResource(
@@ -102,7 +104,13 @@ export function MerchantGamificationPage() {
           />
           <div>
             <div className="flex items-center gap-2 font-semibold text-stone-900">
-              <span>{record.title}</span>
+              <button
+                type="button"
+                onClick={() => setDetailTarget(record)}
+                className="cursor-pointer text-left font-semibold text-[#24452f] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335e3d]"
+              >
+                {record.title}
+              </button>
               {record.isFeatured ? <Tag color="gold">Nổi bật</Tag> : null}
             </div>
             <div className="text-xs text-stone-500">{GAME_TYPE_LABEL[record.gameType]} · {record.prizeCount} ô giải thưởng</div>
@@ -340,6 +348,16 @@ export function MerchantGamificationPage() {
         />
       </Drawer>
       <MerchantGamificationGuideDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      <GameCampaignDetailDrawer
+        campaign={detailTarget}
+        token={token}
+        onClose={() => setDetailTarget(null)}
+        onOpenLogs={(campaign) => {
+          setDetailTarget(null);
+          setLogsTarget(campaign);
+        }}
+      />
     </div>
   );
 }

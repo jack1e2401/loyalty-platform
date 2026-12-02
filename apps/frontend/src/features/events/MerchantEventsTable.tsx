@@ -11,6 +11,7 @@ interface MerchantEventsTableProps {
   items: MerchantEventDto[];
   storeSlug: string | null;
   busy: boolean;
+  onViewDetail: (item: MerchantEventDto) => void;
   onEdit: (item: MerchantEventDto) => void;
   onTogglePublish: (item: MerchantEventDto) => void;
   onDelete: (item: MerchantEventDto) => void;
@@ -20,6 +21,7 @@ export function MerchantEventsTable({
   items,
   storeSlug,
   busy,
+  onViewDetail,
   onEdit,
   onTogglePublish,
   onDelete,
@@ -46,7 +48,13 @@ export function MerchantEventsTable({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[16px] font-semibold text-[#1f3829]">{item.title}</div>
+              <button
+                type="button"
+                onClick={() => onViewDetail(item)}
+                className="block w-full cursor-pointer truncate text-left text-[16px] font-semibold text-[#1f3829] hover:text-[#2f6840] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335e3d]"
+              >
+                {item.title}
+              </button>
               <div className="mt-0.5 flex items-center gap-1.5 text-[14px] text-[#556b5d]">
                 <MapPin size={15} className="shrink-0" />
                 <span className="truncate">

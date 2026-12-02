@@ -51,11 +51,7 @@ export function MemberLifetimeTierChart({ wallet }: { wallet: WalletDto }) {
         <p role="status" className="mt-5 rounded-xl bg-[#f7f9f5] p-4 text-sm muted">
           Hạng được xét theo chi tiêu đủ điều kiện; biểu đồ điểm lifetime không thể hiện tiến trình hạng.
         </p>
-      ) : !history.isConsistent ? (
-        <p role="status" className="mt-5 rounded-xl bg-[#f7f9f5] p-4 text-sm muted">
-          Biểu đồ chưa khả dụng vì lịch sử ledger chưa khớp số dư điểm hiện tại.
-        </p>
-      ) : history.points.length === 1 ? (
+      ) : history.points.length <= 1 ? (
         <p role="status" className="mt-5 rounded-xl bg-[#f7f9f5] p-4 text-sm muted">
           Chưa có giao dịch tích điểm hoặc thu hồi điểm đã hoàn tất.
         </p>
