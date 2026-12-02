@@ -5,6 +5,8 @@ import { healthRoutes } from "./modules/platform/health/health.routes.js";
 import { authRoutes } from "./modules/platform/auth/auth.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { merchantRoutes } from "./modules/merchants/profile/merchant.routes.js";
+import { merchantBranchRoutes, publicBranchRoutes } from "./modules/merchants/branches/branches.routes.js";
+import { merchantRbacRoutes } from "./modules/merchants/rbac/rbac.routes.js";
 import { merchantCategoryRoutes } from "./modules/commerce/products/categories.routes.js";
 import { merchantProductRoutes, publicProductRoutes, publicStoreProductRoutes } from "./modules/commerce/products/products.routes.js";
 import { orderRoutes, memberOrderReadRoutes, merchantOrderReadRoutes } from "./modules/commerce/orders/orders.routes.js";
@@ -32,6 +34,9 @@ app.use("/uploads", (request, response, next) => {
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/merchant", merchantRoutes);
+app.use("/api/merchant/branches", merchantBranchRoutes);
+app.use("/api/merchant/rbac", merchantRbacRoutes);
+app.use("/api/public/stores", publicBranchRoutes);
 app.use("/api/merchant", merchantInventoryRoutes);
 app.use("/api/merchant/media", merchantMediaRoutes);
 app.use("/api/merchant/storefront", merchantStorefrontRoutes);

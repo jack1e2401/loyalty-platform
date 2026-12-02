@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../../middleware/auth.js";
+import { authenticate, requirePermission, requireRole } from "../../../middleware/auth.js";
 import {
   ensureStoreMembershipByMerchantId,
   ensureStoreMembershipBySlug,
@@ -18,15 +18,15 @@ import {
 
 export const merchantLoyaltyRoutes = Router();
 merchantLoyaltyRoutes.use(authenticate, requireRole("MERCHANT"));
-merchantLoyaltyRoutes.get("/", getLoyaltyConfig);
-merchantLoyaltyRoutes.put("/", putLoyaltyConfig);
-merchantLoyaltyRoutes.post("/tier-reset/run", runLoyaltyTierReset);
-merchantLoyaltyRoutes.post("/tier-reset/manual", runManualLoyaltyTierReset);
-merchantLoyaltyRoutes.get("/history", listLoyaltyPolicyHistory);
-merchantLoyaltyRoutes.post("/preview", previewMerchantPolicy);
-merchantLoyaltyRoutes.get("/transactions", listMerchantTransactions);
-merchantLoyaltyRoutes.get("/members", listMerchantMembers);
-merchantLoyaltyRoutes.get("/members/:memberId/wallet", getMerchantMemberWallet);
+merchantLoyaltyRoutes.get("/", requirePermission("loyalty.view", "loyalty.write", "loyalty.publish"), getLoyaltyConfig);
+merchantLoyaltyRoutes.put("/", requirePermission("loyalty.write", "loyalty.publish"), putLoyaltyConfig);
+merchantLoyaltyRoutes.post("/tier-reset/run", requirePermission("loyalty.tier_reset", "loyalty.publish"), runLoyaltyTierReset);
+merchantLoyaltyRoutes.post("/tier-reset/manual", requirePermission("loyalty.tier_reset", "loyalty.publish"), runManualLoyaltyTierReset);
+merchantLoyaltyRoutes.get("/history", requirePermission("loyalty.view", "loyalty.write", "loyalty.publish"), listLoyaltyPolicyHistory);
+merchantLoyaltyRoutes.post("/preview", requirePermission("loyalty.view", "loyalty.write", "loyalty.publish"), previewMerchantPolicy);
+merchantLoyaltyRoutes.get("/transactions", requirePermission("loyalty.view", "customers.view"), listMerchantTransactions);
+merchantLoyaltyRoutes.get("/members", requirePermission("loyalty.view", "customers.view"), listMerchantMembers);
+merchantLoyaltyRoutes.get("/members/:memberId/wallet", requirePermission("loyalty.view", "customers.view"), getMerchantMemberWallet);
 
 export const memberLoyaltyRoutes = Router();
 memberLoyaltyRoutes.post("/stores/:slug/membership", authenticate, requireRole("MEMBER"), ensureStoreMembershipBySlug);

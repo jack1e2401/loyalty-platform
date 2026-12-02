@@ -161,10 +161,14 @@ model User {
   birthDate                        DateTime?                  @db.Date
   role                             UserRole
   staffRole                        StaffRole?
+  merchantId                       Int?
+  staffRoleGroupId                 Int?
   accountStatus                    AccountStatus              @default(ACTIVE)
   createdAt                        DateTime                   @default(now())
   updatedAt                        DateTime                   @updatedAt
   merchant                         Merchant?                  @relation("MerchantOwner")
+  staffMerchant                    Merchant?                  @relation("MerchantStaff", fields: [merchantId], references: [id], onDelete: SetNull)
+  staffRoleGroup                   StaffRoleGroup?            @relation(fields: [staffRoleGroupId], references: [id], onDelete: SetNull)
   memberships                      MerchantMembership[]       @relation("MemberMemberships")
   orders                           Order[]                    @relation("MemberOrders")
   fulfilledRewards                 MemberReward[]             @relation("RewardFulfiller")
@@ -176,6 +180,9 @@ model User {
   refundRequestsAsMerchantReviewer RefundRequest[]            @relation("RefundMerchantReviewer")
   refreshSessions                  RefreshSession[]
   branchAssignments                BranchAssignment[]
+
+  @@index([merchantId, role])
+  @@index([staffRoleGroupId])
 }
 
 model RefreshSession {
@@ -247,6 +254,24 @@ model Merchant {
   challenges         Challenge[]
   gameCampaigns      GameCampaign[]
   refundRequests     RefundRequest[]
+  staffMembers       User[]                    @relation("MerchantStaff")
+  staffRoleGroups    StaffRoleGroup[]
+}
+
+model StaffRoleGroup {
+  id          Int      @id @default(autoincrement())
+  merchantId  Int
+  name        String   @db.VarChar(100)
+  description String?  @db.VarChar(255)
+  isSystem    Boolean  @default(false)
+  permissions Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  users       User[]
+
+  @@unique([merchantId, name])
+  @@index([merchantId])
 }
 
 model Branch {

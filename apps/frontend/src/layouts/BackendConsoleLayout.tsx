@@ -19,69 +19,87 @@ import { createCommerceClient } from "../api/commerce-http";
 import { useResource } from "../api/useResource";
 import { ErrorState, LoadingState } from "../components/ui";
 import { cn } from "../lib/utils";
-import { Breadcrumb, type BreadcrumbProps } from "antd";
+import { Breadcrumb, message, type BreadcrumbProps } from "antd";
 import { MerchantCmsProvider } from "../features/merchant/cms";
 import { HikariLogo } from "../components/brand/HikariLogo";
+import { hasMerchantPermission, isMerchantOwner } from "../features/auth/RequireRole";
 
 const commerce = createCommerceClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
 
-const merchantGroups = [
+interface MerchantNavLink {
+  to: string;
+  label: string;
+  anyOf?: string[];
+  ownerOnly?: boolean;
+}
+
+interface MerchantNavGroup {
+  label: string;
+  icon: typeof Gauge;
+  links: MerchantNavLink[];
+}
+
+const merchantGroups: MerchantNavGroup[] = [
   {
     label: "Vận hành",
     icon: Gauge,
     links: [
-      ["/merchant", "Tổng quan"],
-      ["/merchant/analytics", "Phân tích & Báo cáo"],
+      { to: "/merchant", label: "Tổng quan", anyOf: ["analytics.view"] },
+      { to: "/merchant/analytics", label: "Phân tích & Báo cáo", anyOf: ["analytics.view"] },
     ],
   },
   {
     label: "Loyalty",
     icon: Crown,
     links: [
-      ["/merchant/loyalty/history", "Chính sách điểm & Hạng"],
-      ["/merchant/loyalty/config?mode=edit", "Cấu hình chính sách"],
-      ["/merchant/loyalty/members", "Điểm của thành viên"],
-      ["/merchant/loyalty/transactions", "Lịch sử giao dịch điểm"],
-      ["/merchant/vouchers", "Voucher & Quà tặng"],
-      ["/merchant/orders?tab=rewards", "Hàng đợi trao quà"],
+      { to: "/merchant/loyalty/history", label: "Chính sách điểm & Hạng", anyOf: ["loyalty.view", "loyalty.write", "loyalty.publish"] },
+      { to: "/merchant/loyalty/config?mode=edit", label: "Cấu hình chính sách", anyOf: ["loyalty.write", "loyalty.publish"] },
+      { to: "/merchant/loyalty/members", label: "Điểm của thành viên", anyOf: ["loyalty.view", "customers.view"] },
+      { to: "/merchant/loyalty/transactions", label: "Lịch sử giao dịch điểm", anyOf: ["loyalty.view", "customers.view"] },
+      { to: "/merchant/vouchers", label: "Voucher & Quà tặng", anyOf: ["vouchers.view", "vouchers.write"] },
+      { to: "/merchant/orders?tab=rewards", label: "Hàng đợi trao quà", anyOf: ["orders.view", "orders.fulfill_reward"] },
     ],
   },
   {
     label: "Marketing",
     icon: Megaphone,
     links: [
-      ["/merchant/challenges", "Nhiệm vụ & Điểm danh"],
-      ["/merchant/gamification", "Minigame"],
-      ["/merchant/events", "Sự kiện"],
+      { to: "/merchant/challenges", label: "Nhiệm vụ & Điểm danh", anyOf: ["engagement.view", "engagement.write"] },
+      { to: "/merchant/gamification", label: "Minigame", anyOf: ["engagement.view", "engagement.write"] },
+      { to: "/merchant/events", label: "Sự kiện", anyOf: ["storefront.view", "storefront.write"] },
     ],
   },
   {
     label: "Khách hàng",
     icon: UsersThree,
-    links: [["/merchant/customers", "Danh sách khách hàng"]],
+    links: [{ to: "/merchant/customers", label: "Danh sách khách hàng", anyOf: ["customers.view"] }],
   },
   {
     label: "Đơn hàng & Hoàn tiền",
     icon: Receipt,
     links: [
-      ["/merchant/orders", "Đơn hàng"],
-      ["/merchant/refund-requests", "Hoàn tiền"],
+      { to: "/merchant/orders", label: "Đơn hàng", anyOf: ["orders.view"] },
+      { to: "/merchant/refund-requests", label: "Hoàn tiền", anyOf: ["refunds.view", "refunds.review"] },
     ],
   },
   {
     label: "Sản phẩm",
     icon: Package,
     links: [
-      ["/merchant/products", "Sản phẩm"],
-      ["/merchant/categories", "Danh mục"],
+      { to: "/merchant/products", label: "Sản phẩm", anyOf: ["catalog.view", "catalog.write"] },
+      { to: "/merchant/categories", label: "Danh mục", anyOf: ["catalog.view", "catalog.write"] },
     ],
   },
   {
     label: "Cửa hàng",
     icon: Storefront,
     links: [
-      ["/merchant/store", "Thông tin cửa hàng"],
-      ["/merchant/storefront", "Giao diện cửa hàng"],
+      { to: "/merchant/store", label: "Thông tin cửa hàng" },
+      { to: "/merchant/storefront", label: "Giao diện cửa hàng", anyOf: ["storefront.view", "storefront.write"] },
+      { to: "/merchant/settings", label: "Cài đặt hệ thống" },
+      { to: "/merchant/settings/branches", label: "Chi nhánh", anyOf: ["branches.view", "branches.write"] },
+      { to: "/merchant/settings/role-groups", label: "Nhóm phân quyền", ownerOnly: true },
+      { to: "/merchant/settings/staff", label: "Tài khoản nhân viên", ownerOnly: true },
     ],
   },
 ];
@@ -106,7 +124,7 @@ export function BackendConsoleLayout() {
         group.label === "Loyalty" ||
           group.label === "Marketing" ||
           group.links.some(
-            ([to]) => {
+            ({ to }) => {
               const basePath = to.split("?")[0];
               return (
                 location.pathname === basePath ||
@@ -127,7 +145,7 @@ export function BackendConsoleLayout() {
     const active = merchantGroups.find(
       (group) =>
         group.links.some(
-          ([to]) => {
+          ({ to }) => {
             const basePath = to.split("?")[0];
             if (to === "/merchant/orders?tab=rewards") {
               return location.pathname === "/merchant/orders" && location.search.includes("tab=rewards");
@@ -183,10 +201,10 @@ export function BackendConsoleLayout() {
           ? (location.pathname.startsWith("/merchant/inventory/") ? "Tồn kho" : undefined) ??
             challengePageTitle ??
             routeLabels.find(
-              ([to]) =>
+              ({ to }) =>
                 to !== "/merchant" &&
                 (location.pathname === to || location.pathname.startsWith(`${to}/`)),
-            )?.[1] ??
+            )?.label ??
             "Cửa hàng"
           : "Tổng quan");
   const breadcrumbs = merchantBreadcrumbItems(location.pathname, location.search, pageTitle);
@@ -227,6 +245,13 @@ export function BackendConsoleLayout() {
             className="merchant-sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-3"
           >
             {merchantGroups.map((group, index) => {
+              const visibleLinks = group.links.filter((item) => {
+                if (item.ownerOnly) return isMerchantOwner(user);
+                if (item.anyOf && item.anyOf.length > 0) return hasMerchantPermission(user, ...item.anyOf);
+                return true;
+              });
+              if (visibleLinks.length === 0) return null;
+
               const GroupIcon = group.icon;
               const groupId = `merchant-nav-group-${index}`;
               const isExpanded = expandedGroups[group.label] ?? false;
@@ -260,7 +285,7 @@ export function BackendConsoleLayout() {
                   </button>
 
                   <div id={groupId} hidden={!isExpanded} className="ml-3.5 space-y-0.5 border-l border-white/10 py-1 pl-3">
-                    {group.links.map(([to, label]) => {
+                    {visibleLinks.map(({ to, label }) => {
                       const basePath = to.split("?")[0];
                       const isRewardsQueue = to === "/merchant/orders?tab=rewards";
                       const isOrdersMain = to === "/merchant/orders";
@@ -272,13 +297,13 @@ export function BackendConsoleLayout() {
                         <NavLink
                           key={to}
                           to={to}
-                          end={to === "/merchant"}
+                          end={to === "/merchant" || to === "/merchant/settings"}
                           onClick={() => setMenuOpen(false)}
                           onClickCapture={(event) => {
                             if (loyaltyConfigDirty && basePath !== location.pathname) {
                               event.preventDefault();
                               event.stopPropagation();
-                              window.alert("Vui lòng lưu cấu hình trước khi rời trang.");
+                              void message.warning("Các thay đổi vừa cập nhật chưa được lưu. Vui lòng lưu trước khi chuyển trang.");
                             }
                           }}
                           className={({ isActive }) => {

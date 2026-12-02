@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../../middleware/auth.js";
+import { authenticate, requirePermission, requireRole } from "../../../middleware/auth.js";
 import {
   cancelOrder,
   createOrder,
@@ -25,7 +25,7 @@ memberOrderReadRoutes.get("/:orderId", getMemberOrder);
 
 export const merchantOrderReadRoutes = Router();
 merchantOrderReadRoutes.use(authenticate, requireRole("MERCHANT"));
-merchantOrderReadRoutes.get("/", listMerchantOrders);
-merchantOrderReadRoutes.get("/:orderId", getMerchantOrder);
-merchantOrderReadRoutes.get("/:orderId/refund-preview", getRefundPreview);
-merchantOrderReadRoutes.post("/:orderId/refund", refundOrder);
+merchantOrderReadRoutes.get("/", requirePermission("orders.view"), listMerchantOrders);
+merchantOrderReadRoutes.get("/:orderId", requirePermission("orders.view"), getMerchantOrder);
+merchantOrderReadRoutes.get("/:orderId/refund-preview", requirePermission("refunds.view", "refunds.review"), getRefundPreview);
+merchantOrderReadRoutes.post("/:orderId/refund", requirePermission("refunds.review"), refundOrder);

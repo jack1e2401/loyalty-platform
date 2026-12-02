@@ -2,7 +2,10 @@ import { Link, Navigate, Route, Routes, useSearchParams } from "react-router-dom
 import { AuthSessionProvider, useAuthSession } from "../api/auth-session";
 import { Button } from "../components/ui";
 import { LoginPage, RegisterPage } from "../features/auth/AuthPages";
-import { RequireRole } from "../features/auth/RequireRole";
+import { RequireOwner, RequirePermission, RequireRole } from "../features/auth/RequireRole";
+import { MerchantBranchesPage } from "../features/merchant/rbac/MerchantBranchesPage";
+import { MerchantRoleGroupsPage } from "../features/merchant/rbac/MerchantRoleGroupsPage";
+import { MerchantStaffPage } from "../features/merchant/rbac/MerchantStaffPage";
 import { EditorialArtPanel } from "../components/EditorialArtPanel";
 import { BackendConsoleLayout } from "../layouts/BackendConsoleLayout";
 import {
@@ -69,36 +72,63 @@ function BackendRoutes() {
       <Route path="/register" element={<RegisterPage />} />
       <Route element={<RequireRole role="MERCHANT" />}>
         <Route path="/merchant" element={<BackendConsoleLayout />}>
-          <Route index element={<MerchantOverview />} />
+          <Route element={<RequirePermission anyOf={["analytics.view"]} />}>
+            <Route index element={<MerchantOverview />} />
+            <Route path="analytics" element={<MerchantAnalyticsPage />} />
+          </Route>
           <Route path="store" element={<MerchantStore />} />
           <Route path="settings" element={<MerchantSettingsPage />} />
-          <Route path="storefront" element={<MerchantStorefrontEditor />} />
-          <Route path="products/new" element={<MerchantProductEditorPage />} />
-          <Route path="products/:productId/edit" element={<MerchantProductEditorPage />} />
-          <Route path="products" element={<MerchantProducts />} />
-          <Route path="inventory/:kind/:id" element={<MerchantInventoryPage />} />
-          <Route path="events" element={<MerchantEventsPage />} />
-          <Route path="challenges" element={<MerchantChallengesPage />} />
-          <Route path="challenges/new" element={<MerchantChallengeEditorPage />} />
-          <Route path="challenges/:challengeId/edit" element={<MerchantChallengeEditorPage />} />
-          <Route path="challenges/:challengeId" element={<MerchantChallengeDetailPage />} />
-          <Route path="gamification" element={<MerchantGamificationPage />} />
-          <Route path="gamification/new" element={<MerchantGamificationEditorPage />} />
-          <Route path="gamification/:campaignId/edit" element={<MerchantGamificationEditorPage />} />
-          <Route path="refund-requests" element={<MerchantRefundRequestsPage />} />
-          <Route path="orders" element={<MerchantOrders />} />
-          <Route path="loyalty">
-            <Route index element={<LegacyMerchantLoyaltyRedirect />} />
-            <Route path="config" element={<MerchantLoyalty />} />
-            <Route path="transactions" element={<MerchantLoyalty />} />
-            <Route path="history" element={<MerchantLoyalty />} />
-            <Route path="members" element={<MerchantLoyalty />} />
+          <Route element={<RequirePermission anyOf={["branches.view", "branches.write"]} />}>
+            <Route path="settings/branches" element={<MerchantBranchesPage />} />
           </Route>
-          <Route path="categories" element={<MerchantCategoriesPage />} />
-          <Route path="vouchers" element={<MerchantVouchers />} />
-          <Route path="customers" element={<MerchantCustomersPage />} />
-          <Route path="customers/:memberId" element={<MerchantCustomerDetailPage />} />
-          <Route path="analytics" element={<MerchantAnalyticsPage />} />
+          <Route element={<RequireOwner />}>
+            <Route path="settings/role-groups" element={<MerchantRoleGroupsPage />} />
+            <Route path="settings/staff" element={<MerchantStaffPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["storefront.view", "storefront.write"]} />}>
+            <Route path="storefront" element={<MerchantStorefrontEditor />} />
+            <Route path="events" element={<MerchantEventsPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["catalog.view", "catalog.write"]} />}>
+            <Route path="products/new" element={<MerchantProductEditorPage />} />
+            <Route path="products/:productId/edit" element={<MerchantProductEditorPage />} />
+            <Route path="products" element={<MerchantProducts />} />
+            <Route path="categories" element={<MerchantCategoriesPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["inventory.view", "inventory.adjust"]} />}>
+            <Route path="inventory/:kind/:id" element={<MerchantInventoryPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["engagement.view", "engagement.write"]} />}>
+            <Route path="challenges" element={<MerchantChallengesPage />} />
+            <Route path="challenges/new" element={<MerchantChallengeEditorPage />} />
+            <Route path="challenges/:challengeId/edit" element={<MerchantChallengeEditorPage />} />
+            <Route path="challenges/:challengeId" element={<MerchantChallengeDetailPage />} />
+            <Route path="gamification" element={<MerchantGamificationPage />} />
+            <Route path="gamification/new" element={<MerchantGamificationEditorPage />} />
+            <Route path="gamification/:campaignId/edit" element={<MerchantGamificationEditorPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["refunds.view", "refunds.review"]} />}>
+            <Route path="refund-requests" element={<MerchantRefundRequestsPage />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["orders.view", "orders.fulfill_reward"]} />}>
+            <Route path="orders" element={<MerchantOrders />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["loyalty.view", "loyalty.write", "loyalty.publish", "customers.view"]} />}>
+            <Route path="loyalty">
+              <Route index element={<LegacyMerchantLoyaltyRedirect />} />
+              <Route path="config" element={<MerchantLoyalty />} />
+              <Route path="transactions" element={<MerchantLoyalty />} />
+              <Route path="history" element={<MerchantLoyalty />} />
+              <Route path="members" element={<MerchantLoyalty />} />
+            </Route>
+          </Route>
+          <Route element={<RequirePermission anyOf={["vouchers.view", "vouchers.write"]} />}>
+            <Route path="vouchers" element={<MerchantVouchers />} />
+          </Route>
+          <Route element={<RequirePermission anyOf={["customers.view"]} />}>
+            <Route path="customers" element={<MerchantCustomersPage />} />
+            <Route path="customers/:memberId" element={<MerchantCustomerDetailPage />} />
+          </Route>
           <Route path="rewards" element={<Navigate to="/merchant/orders?tab=rewards" replace />} />
         </Route>
       </Route>

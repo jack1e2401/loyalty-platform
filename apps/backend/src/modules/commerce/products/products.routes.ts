@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../../middleware/auth.js";
+import { authenticate, requirePermission, requireRole } from "../../../middleware/auth.js";
 import {
   createProduct,
   getPublicStoreProduct,
@@ -12,9 +12,9 @@ import {
 
 export const merchantProductRoutes = Router();
 merchantProductRoutes.use(authenticate, requireRole("MERCHANT"));
-merchantProductRoutes.post("/", createProduct);
-merchantProductRoutes.get("/", listOwnProducts);
-merchantProductRoutes.patch("/:productId", updateProduct);
+merchantProductRoutes.post("/", requirePermission("catalog.write"), createProduct);
+merchantProductRoutes.get("/", requirePermission("catalog.view", "catalog.write"), listOwnProducts);
+merchantProductRoutes.patch("/:productId", requirePermission("catalog.write"), updateProduct);
 
 export const publicProductRoutes = Router();
 publicProductRoutes.get("/", listPublicMerchants);

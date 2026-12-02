@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../../middleware/auth.js";
+import { authenticate, requirePermission, requireRole } from "../../../middleware/auth.js";
 import { createRefundRequest, getMemberRefundRequest, listMerchantRefundRequests, merchantRefundRequestDetail, merchantApproveRefundRequest, merchantRejectRefundRequest } from "./refunds.controller.js";
 export const memberRefundRequestRoutes = Router();
 memberRefundRequestRoutes.use(authenticate, requireRole("MEMBER"));
@@ -9,7 +9,7 @@ orderRefundRequestRoutes.use(authenticate, requireRole("MEMBER"));
 orderRefundRequestRoutes.post("/:orderId/refund-request", createRefundRequest);
 export const merchantRefundRequestRoutes = Router();
 merchantRefundRequestRoutes.use(authenticate, requireRole("MERCHANT"));
-merchantRefundRequestRoutes.get("/", listMerchantRefundRequests);
-merchantRefundRequestRoutes.get("/:requestId", merchantRefundRequestDetail);
-merchantRefundRequestRoutes.post("/:requestId/approve", merchantApproveRefundRequest);
-merchantRefundRequestRoutes.post("/:requestId/reject", merchantRejectRefundRequest);
+merchantRefundRequestRoutes.get("/", requirePermission("refunds.view", "refunds.review"), listMerchantRefundRequests);
+merchantRefundRequestRoutes.get("/:requestId", requirePermission("refunds.view", "refunds.review"), merchantRefundRequestDetail);
+merchantRefundRequestRoutes.post("/:requestId/approve", requirePermission("refunds.review"), merchantApproveRefundRequest);
+merchantRefundRequestRoutes.post("/:requestId/reject", requirePermission("refunds.review"), merchantRejectRefundRequest);

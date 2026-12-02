@@ -2,6 +2,7 @@ import "dotenv/config";
 import { Prisma } from "../src/generated/prisma/client.js";
 import { hashPassword } from "../src/lib/password.js";
 import { prisma } from "../src/lib/prisma.js";
+import { DEFAULT_ROLE_GROUPS } from "../src/modules/merchants/rbac/rbac.permissions.js";
 import { readBootstrapConfig } from "./bootstrap-config.js";
 
 const baselineTiers = [
@@ -90,6 +91,26 @@ async function main(): Promise<void> {
           publishedById: owner.id,
         },
       });
+    }
+
+    await tx.user.update({
+      where: { id: owner.id },
+      data: { merchantId: merchant.id, staffRole: "OWNER" },
+    });
+
+    const roleGroupCount = await tx.staffRoleGroup.count({ where: { merchantId: merchant.id } });
+    if (roleGroupCount === 0) {
+      for (const template of DEFAULT_ROLE_GROUPS) {
+        await tx.staffRoleGroup.create({
+          data: {
+            merchantId: merchant.id,
+            name: template.name,
+            description: template.description,
+            isSystem: true,
+            permissions: template.permissions as Prisma.InputJsonValue,
+          },
+        });
+      }
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 

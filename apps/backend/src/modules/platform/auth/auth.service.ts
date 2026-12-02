@@ -48,8 +48,9 @@ export const authService = {
     }
     assertEligible(identity.user.role === "MERCHANT" ? {
       ...identity.user,
+      merchantId: identity.merchant?.id ?? null,
       merchantIsActive: identity.merchant?.isActive ?? null,
-    } : { ...identity.user, merchantIsActive: null });
+    } : { ...identity.user, merchantId: null, merchantIsActive: null });
 
     const refreshToken = generateRefreshToken();
     const now = new Date();

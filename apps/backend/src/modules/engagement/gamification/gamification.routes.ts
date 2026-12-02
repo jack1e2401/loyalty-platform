@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../../middleware/auth.js";
+import { authenticate, requirePermission, requireRole } from "../../../middleware/auth.js";
 import {
   createCampaign,
   dryRunCampaign,
@@ -18,14 +18,14 @@ import {
 
 export const merchantGamificationRoutes = Router();
 merchantGamificationRoutes.use(authenticate, requireRole("MERCHANT"));
-merchantGamificationRoutes.get("/campaigns", listCampaigns);
-merchantGamificationRoutes.post("/campaigns", createCampaign);
-merchantGamificationRoutes.get("/campaigns/:campaignId", getCampaign);
-merchantGamificationRoutes.patch("/campaigns/:campaignId", updateCampaign);
-merchantGamificationRoutes.put("/campaigns/:campaignId/prizes", replaceCampaignPrizes);
-merchantGamificationRoutes.patch("/campaigns/:campaignId/status", setCampaignStatus);
-merchantGamificationRoutes.post("/campaigns/:campaignId/dry-run", dryRunCampaign);
-merchantGamificationRoutes.get("/campaigns/:campaignId/logs", listCampaignLogs);
+merchantGamificationRoutes.get("/campaigns", requirePermission("engagement.view", "engagement.write"), listCampaigns);
+merchantGamificationRoutes.post("/campaigns", requirePermission("engagement.write"), createCampaign);
+merchantGamificationRoutes.get("/campaigns/:campaignId", requirePermission("engagement.view", "engagement.write"), getCampaign);
+merchantGamificationRoutes.patch("/campaigns/:campaignId", requirePermission("engagement.write"), updateCampaign);
+merchantGamificationRoutes.put("/campaigns/:campaignId/prizes", requirePermission("engagement.write"), replaceCampaignPrizes);
+merchantGamificationRoutes.patch("/campaigns/:campaignId/status", requirePermission("engagement.toggle", "engagement.write"), setCampaignStatus);
+merchantGamificationRoutes.post("/campaigns/:campaignId/dry-run", requirePermission("engagement.view", "engagement.write"), dryRunCampaign);
+merchantGamificationRoutes.get("/campaigns/:campaignId/logs", requirePermission("engagement.view", "engagement.write"), listCampaignLogs);
 
 export const publicGamificationRoutes = Router();
 publicGamificationRoutes.get("/:slug/gamification", listPublicGames);

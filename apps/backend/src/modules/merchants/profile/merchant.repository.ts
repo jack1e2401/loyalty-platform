@@ -33,9 +33,15 @@ export const merchantRepository = {
     return stores.map(({ products, ...store }) => ({ ...store, coverImageUrl: products[0]?.images[0]?.url ?? null }));
   },
 
-  async findActiveStoreByOwner(ownerId: number): Promise<MerchantDto | null> {
+  async findActiveStoreByOwner(userId: number): Promise<MerchantDto | null> {
     return prisma.merchant.findFirst({
-      where: { ownerId, isActive: true },
+      where: {
+        isActive: true,
+        OR: [
+          { ownerId: userId },
+          { staffMembers: { some: { id: userId, role: "MERCHANT", accountStatus: "ACTIVE" } } },
+        ],
+      },
       select: { id: true, name: true, slug: true, isActive: true },
     });
   },

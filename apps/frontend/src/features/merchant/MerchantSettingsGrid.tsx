@@ -1,14 +1,19 @@
 import { Link } from "react-router-dom";
 import {
+  Buildings,
   CalendarCheck,
   Crown,
   Gear,
   ListDashes,
   Receipt,
+  ShieldCheck,
   Storefront,
   Ticket,
   Trophy,
+  UserGear,
 } from "@phosphor-icons/react";
+import { useAuthSession } from "../../api/auth-session";
+import { hasMerchantPermission, isMerchantOwner } from "../auth/RequireRole";
 
 interface SettingItem {
   id: string;
@@ -18,6 +23,8 @@ interface SettingItem {
   to?: string;
   onClick?: () => void;
   highlighted?: boolean;
+  anyOf?: string[];
+  ownerOnly?: boolean;
 }
 
 export function MerchantSettingsGrid({
@@ -25,7 +32,32 @@ export function MerchantSettingsGrid({
 }: {
   onSelectSection?: (id: string) => void;
 }) {
+  const { user } = useAuthSession();
   const items: SettingItem[] = [
+    {
+      id: "branches",
+      icon: Buildings,
+      title: "Địa điểm & Chi nhánh",
+      description: "Quản lý danh sách chi nhánh và thông tin điểm bán",
+      to: "/merchant/settings/branches",
+      anyOf: ["branches.view", "branches.write"],
+    },
+    {
+      id: "role-groups",
+      icon: ShieldCheck,
+      title: "Nhóm phân quyền",
+      description: "Thiết lập quyền thao tác theo từng nhóm nhân viên",
+      to: "/merchant/settings/role-groups",
+      ownerOnly: true,
+    },
+    {
+      id: "staff",
+      icon: UserGear,
+      title: "Tài khoản nhân viên",
+      description: "Quản lý tài khoản, nhóm quyền và chi nhánh làm việc",
+      to: "/merchant/settings/staff",
+      ownerOnly: true,
+    },
     {
       id: "general",
       icon: Gear,
@@ -39,6 +71,7 @@ export function MerchantSettingsGrid({
       title: "Giao diện gian hàng",
       description: "Quản lý banner, thứ tự hiển thị và sản phẩm nổi bật",
       to: "/merchant/storefront",
+      anyOf: ["storefront.view", "storefront.write"],
     },
     {
       id: "categories",
@@ -46,6 +79,7 @@ export function MerchantSettingsGrid({
       title: "Cấu hình danh mục",
       description: "Quản lý phân loại danh mục sản phẩm",
       to: "/merchant/categories",
+      anyOf: ["catalog.view", "catalog.write"],
     },
     {
       id: "loyalty",
@@ -53,6 +87,7 @@ export function MerchantSettingsGrid({
       title: "Chương trình Loyalty",
       description: "Cấu hình tỷ lệ quy đổi điểm và các hạng thành viên",
       to: "/merchant/loyalty/config",
+      anyOf: ["loyalty.view", "loyalty.write", "loyalty.publish"],
     },
     {
       id: "vouchers",
@@ -60,6 +95,7 @@ export function MerchantSettingsGrid({
       title: "Voucher & Khuyến mãi",
       description: "Quản lý mã giảm giá và quà tặng đổi điểm",
       to: "/merchant/vouchers",
+      anyOf: ["vouchers.view", "vouchers.write"],
     },
     {
       id: "orders",
@@ -67,6 +103,7 @@ export function MerchantSettingsGrid({
       title: "Đơn hàng & Giao dịch",
       description: "Theo dõi đơn mua hàng và hàng đợi đổi thưởng",
       to: "/merchant/orders",
+      anyOf: ["orders.view"],
     },
     {
       id: "challenges",
@@ -74,6 +111,7 @@ export function MerchantSettingsGrid({
       title: "Nhiệm vụ & Gamification",
       description: "Cung cấp nhiệm vụ tích điểm và cột mốc nhận thưởng",
       to: "/merchant/challenges",
+      anyOf: ["engagement.view", "engagement.write"],
     },
     {
       id: "events",
@@ -81,8 +119,13 @@ export function MerchantSettingsGrid({
       title: "Sự kiện",
       description: "Quản lý lịch sự kiện và workshop trải nghiệm",
       to: "/merchant/events",
+      anyOf: ["storefront.view", "storefront.write"],
     },
-  ];
+  ].filter((item) => {
+    if (item.ownerOnly) return isMerchantOwner(user);
+    if (item.anyOf && item.anyOf.length > 0) return hasMerchantPermission(user, ...item.anyOf);
+    return true;
+  });
 
   return (
     <section aria-labelledby="settings-hub-heading" className="mb-8 rounded-2xl border border-[#e3e9e2] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] sm:p-7">
