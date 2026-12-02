@@ -16,7 +16,7 @@ Storefront là trang dành cho khách hàng cuối, kết nối trực tiếp v�
 ## 3. Ví điểm & Hạng thành viên
 
 - **Số dư điểm:** Hiển thị rõ số điểm khả dụng và phần điểm lẻ đang được bảo lưu.
-- **Hạng thành viên:** Hiển thị hạng hiện tại, quyền lợi của hạng và **Biểu đồ lịch sử thăng hạng trọn đời** qua từng giao dịch.
+- **Hạng thành viên:** Hiển thị hạng hiện tại, quyền lợi của hạng và **Biểu đồ lịch sử điểm & hạng theo mùa** qua từng giao dịch.
 - **Lịch sử giao dịch:** Tra cứu chi tiết từng lần được cộng điểm, trừ điểm hoặc hoàn điểm.
 
 ## 4. Đổi quà & Tương tác

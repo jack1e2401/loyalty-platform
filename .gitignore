@@ -13,3 +13,6 @@ playwright-report/
 /FirstProject/
 /reports/
 .agents/
+docs/baocao/
+**/.vitepress/cache/
+**/.vitepress/dist/

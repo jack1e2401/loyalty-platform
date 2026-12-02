@@ -7,12 +7,15 @@ import { parseEnv } from "node:util";
 const root = resolve(import.meta.dirname, "..");
 const backend = resolve(root, "apps/backend");
 const frontend = resolve(root, "apps/frontend");
+const docs = resolve(root, "apps/docs");
 const envFile = resolve(backend, ".env");
 const backendConfig = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
 const frontendOrigin = new URL(process.env.FRONTEND_ORIGIN ?? backendConfig.FRONTEND_ORIGIN ?? "http://localhost:5173");
 const backendRequire = createRequire(resolve(backend, "package.json"));
 const frontendRequire = createRequire(resolve(frontend, "package.json"));
+const docsRequire = createRequire(resolve(docs, "package.json"));
 const vite = resolve(dirname(frontendRequire.resolve("vite/package.json")), "bin/vite.js");
+const vitepress = resolve(dirname(docsRequire.resolve("vitepress/package.json")), "bin/vitepress.js");
 
 const processes = [
   spawn(process.execPath, [backendRequire.resolve("tsx/cli"), "watch", "src/server.ts"], {
@@ -21,6 +24,10 @@ const processes = [
   }),
   spawn(process.execPath, [vite, "--configLoader", "runner", "--host", frontendOrigin.hostname, "--port", frontendOrigin.port || "5173", "--strictPort"], {
     cwd: frontend,
+    stdio: "inherit",
+  }),
+  spawn(process.execPath, [vitepress, "dev", "--host", frontendOrigin.hostname, "--port", "5174", "--strictPort"], {
+    cwd: docs,
     stdio: "inherit",
   }),
 ];

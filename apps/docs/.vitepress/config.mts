@@ -1,12 +1,26 @@
-import { defineConfig } from "vitepress";
+import { withMermaid } from "vitepress-plugin-mermaid";
 import { docsSidebar } from "./sidebar";
 
-export default defineConfig({
+export default withMermaid({
+  base: "/api-docs/",
   lang: "vi-VN",
   title: "IncomSG Docs",
   description: "Tài liệu hướng dẫn vận hành hệ thống Loyalty Commerce IncomSG",
   cleanUrls: true,
   appearance: false,
+  vite: {
+    optimizeDeps: {
+      include: [
+        "mermaid",
+        "mermaid > fastdom",
+        "mermaid > dayjs",
+        "mermaid > @braintree/sanitize-url",
+        "mermaid > cytoscape",
+        "mermaid > cytoscape-cose-bilkent",
+        "mermaid > cytoscape-fcose",
+      ],
+    },
+  },
   themeConfig: {
     search: {
       provider: "local",
@@ -23,7 +37,7 @@ export default defineConfig({
     },
     nav: [
       { text: "Hướng dẫn", link: "/getting-started/overview" },
-      { text: "Vận hành CMS", link: "/merchant/rbac-and-staff" },
+      { text: "Vận hành CMS", link: "/merchant/store-profile" },
       { text: "API & Swagger", link: "/api/overview" },
     ],
     sidebar: docsSidebar,

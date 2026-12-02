@@ -7,6 +7,10 @@ export default defineConfig({
   server: {
     proxy: {
       "/uploads": "http://localhost:3000",
+      "/api-docs": {
+        target: "http://localhost:5174",
+        ws: true,
+      },
     },
   },
   optimizeDeps: {

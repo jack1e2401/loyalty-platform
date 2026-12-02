@@ -12,7 +12,7 @@ Tại **Loyalty → Cấu hình chính sách**:
 - Mọi hoạt động cộng điểm (mua hàng, làm nhiệm vụ, chơi game), trừ điểm (đổi quà, đổi voucher) hoặc thu hồi điểm (khi hoàn tiền) đều được ghi nhận rõ ràng trong **Lịch sử giao dịch điểm**.
 - Phần điểm lẻ phát sinh từ các đơn hàng nhỏ được hệ thống tự động cộng dồn chính xác để khách hàng không bị thiệt.
 
-## Hạng thành viên
+## Hạng thành viên (Xét hạng theo mùa)
 
-- Hệ thống tự động xét nâng hạng khi khách hàng đạt đủ điểm tích lũy theo quy định.
-- Trong trang chi tiết thành viên, cửa hàng có thể xem **Biểu đồ lịch sử thăng hạng trọn đời** để nắm bắt hành trình gắn bó của khách.
+- Hệ thống tự động xét nâng hạng và duy trì hạng **theo từng mùa (Season)** dựa trên điểm tích lũy đủ điều kiện trong kỳ.
+- Trong trang chi tiết thành viên, cửa hàng có thể xem **Biểu đồ lịch sử điểm & thăng hạng theo mùa** để nắm bắt quá trình gắn bó của khách qua từng giai đoạn.
