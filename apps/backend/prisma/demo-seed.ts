@@ -899,6 +899,56 @@ async function main(): Promise<void> {
       create: { progressId: bronzeQuickProgress.id, activityId: bronzeQuickActivity.id, deltaValue: 1 },
       update: {},
     });
+    const bronzeQuickGrantEventRef = `local-demo-seed:challenge-reward:${memberSeeds[0].email}:quick`;
+    let bronzeQuickEarnTxId: number | null = null;
+    if (bronze.walletId) {
+      const bronzeWallet = await tx.loyaltyWallet.findUnique({
+        where: { id: bronze.walletId },
+        select: { exactBalance: true },
+      });
+      const earnTx = await tx.pointTransaction.upsert({
+        where: { eventRef: bronzeQuickGrantEventRef },
+        create: {
+          walletId: bronze.walletId,
+          type: "EARN",
+          delta: new Prisma.Decimal(100),
+          balanceAfter: bronzeWallet?.exactBalance ?? new Prisma.Decimal(100),
+          reason: `Challenge reward #${quickChallenge.id} (FINAL)`,
+          eventRef: bronzeQuickGrantEventRef,
+          source: "CHALLENGE_REWARD",
+          createdAt: addDays(-1),
+        },
+        update: {
+          createdAt: addDays(-1),
+        },
+        select: { id: true },
+      });
+      bronzeQuickEarnTxId = earnTx.id;
+    }
+    await tx.challengeRewardGrant.upsert({
+      where: {
+        progressId_milestoneKey_cycle: {
+          progressId: bronzeQuickProgress.id,
+          milestoneKey: "FINAL",
+          cycle: 1,
+        },
+      },
+      create: {
+        progressId: bronzeQuickProgress.id,
+        milestoneKey: "FINAL",
+        cycle: 1,
+        status: "GRANTED",
+        pointsGranted: new Prisma.Decimal(100),
+        earnTransactionId: bronzeQuickEarnTxId,
+        grantedAt: addDays(-1),
+      },
+      update: {
+        status: "GRANTED",
+        pointsGranted: new Prisma.Decimal(100),
+        earnTransactionId: bronzeQuickEarnTxId,
+        grantedAt: addDays(-1),
+      },
+    });
 
     await tx.challenge.update({
       where: { id: orderChallenge.id },

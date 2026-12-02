@@ -205,7 +205,7 @@ export function MerchantChallengeDetailPage() {
         </Card>
         <Card size="small">
           <Statistic
-            title="Điểm thưởng ròng đã cấp"
+            title="Điểm thưởng đã cấp"
             value={`${formatPts(challenge.budgetSpent)} điểm`}
           />
         </Card>

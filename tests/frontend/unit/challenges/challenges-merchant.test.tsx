@@ -363,7 +363,7 @@ describe("merchant challenge CMS", () => {
     expect(screen.getAllByText("Đang thực hiện").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Đã phát")).toBeInTheDocument();
     expect(screen.getByText("Đã thu hồi")).toBeInTheDocument();
-    expect(screen.getByText("Điểm thưởng ròng đã cấp")).toBeInTheDocument();
+    expect(screen.getByText("Điểm thưởng đã cấp")).toBeInTheDocument();
     expect(screen.queryByText("Tổng điểm đã phát")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Chỉnh sửa nhiệm vụ" })).toHaveAttribute(
       "href",
