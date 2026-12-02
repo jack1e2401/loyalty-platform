@@ -76,11 +76,17 @@ export function ScratchCardStage({
   useEffect(() => {
     if (spinning && winningPrizeId !== null) {
       completedRef.current = false;
+      isDrawingRef.current = false;
       setRevealed(false);
       setScratchPct(0);
+    }
+  }, [spinning, winningPrizeId]);
+
+  useEffect(() => {
+    if (spinning && !revealed && winningPrizeId !== null) {
       paintFoil();
     }
-  }, [spinning, winningPrizeId, paintFoil]);
+  }, [spinning, revealed, winningPrizeId, paintFoil]);
 
   const finishReveal = useCallback(() => {
     if (completedRef.current) return;
@@ -216,6 +222,9 @@ export function ScratchCardStage({
               scratchAt(e.clientX, e.clientY);
             }}
             onPointerUp={() => {
+              isDrawingRef.current = false;
+            }}
+            onPointerCancel={() => {
               isDrawingRef.current = false;
             }}
           />
