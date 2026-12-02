@@ -11,6 +11,7 @@ export const PERMISSION_KEYS = [
   "inventory.view",
   "inventory.adjust",
   "customers.view",
+  "customers.manage",
   "loyalty.view",
   "loyalty.write",
   "loyalty.publish",
@@ -89,8 +90,11 @@ export const PERMISSION_MATRIX: PermissionMatrixRow[] = [
   {
     module: "customers",
     label: "Khách hàng & Ví điểm",
-    description: "Tra cứu thành viên, ví điểm và lịch sử giao dịch",
-    actions: { view: ["customers.view"] },
+    description: "Tra cứu thành viên, ví điểm, lịch sử giao dịch và khóa/mở khóa tài khoản",
+    actions: {
+      view: ["customers.view"],
+      write: ["customers.manage"],
+    },
   },
   {
     module: "loyalty",
@@ -189,6 +193,7 @@ export const DEFAULT_ROLE_GROUPS: DefaultRoleGroupTemplate[] = [
       "inventory.view",
       "inventory.adjust",
       "customers.view",
+      "customers.manage",
       "loyalty.view",
       "vouchers.view",
       "vouchers.write",

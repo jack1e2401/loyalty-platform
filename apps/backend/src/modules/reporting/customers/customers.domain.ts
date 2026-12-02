@@ -3,6 +3,7 @@ import type { OrderStatus } from "../../../generated/prisma/enums.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { selectQualifiedTier, type TierQualificationMode, type TierThreshold } from "../../loyalty/program/loyalty.calculation.js";
 import type {
+  CustomerAccountStatusFilter,
   CustomerListQuery,
   CustomerPurchaseStatus,
   CustomerSortBy,
@@ -72,15 +73,36 @@ export function parseCustomerListQuery(query: Record<string, unknown>): Customer
     sortOrder = sortOrderRaw;
   }
 
+  const accountStatusRaw = query.accountStatus;
+  let accountStatus: CustomerAccountStatusFilter | undefined;
+  if (accountStatusRaw !== undefined && accountStatusRaw !== "") {
+    if (accountStatusRaw !== "ACTIVE" && accountStatusRaw !== "SUSPENDED") {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    accountStatus = accountStatusRaw;
+  }
+
   return {
     q,
     tier,
     purchaseStatus,
+    ...(accountStatus ? { accountStatus } : {}),
     page: readPositiveInt(query.page, 1, 1_000_000),
     limit: readPositiveInt(query.limit, 20, 100),
     ...(sortBy ? { sortBy } : {}),
     ...(sortOrder ? { sortOrder } : {}),
   };
+}
+
+export function parseCustomerAccountStatusBody(body: unknown): CustomerAccountStatusFilter {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  const status = (body as { accountStatus?: unknown }).accountStatus;
+  if (status !== "ACTIVE" && status !== "SUSPENDED") {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  return status;
 }
 
 export function resolveMemberTier(params: {

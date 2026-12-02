@@ -1,15 +1,17 @@
-import type { MemberRewardStatus, OrderStatus, PointTransactionSource, PointTransactionType, LoyaltyRewardType } from "../../../generated/prisma/enums.js";
+import type { AccountStatus, MemberRewardStatus, OrderStatus, PointTransactionSource, PointTransactionType, LoyaltyRewardType } from "../../../generated/prisma/enums.js";
 import type { TierLevel } from "../../loyalty/program/loyalty.calculation.js";
 import type { OrderDto } from "../../commerce/orders/orders.types.js";
 
 export type CustomerTier = TierLevel | "UNRANKED";
 export type CustomerPurchaseStatus = "all" | "buyers" | "non_buyers";
+export type CustomerAccountStatusFilter = Extract<AccountStatus, "ACTIVE" | "SUSPENDED">;
 export type CustomerSortBy = "joinedAt" | "availablePoints" | "netSpendVnd" | "paidOrderCount" | "lastPurchaseAt";
 
 export interface CustomerListQuery {
   q?: string;
   tier?: CustomerTier;
   purchaseStatus: CustomerPurchaseStatus;
+  accountStatus?: CustomerAccountStatusFilter;
   page: number;
   limit: number;
   sortBy?: CustomerSortBy;
@@ -21,6 +23,7 @@ export interface CustomerSummaryDto {
   email: string;
   name: string | null;
   phone: string | null;
+  accountStatus: AccountStatus;
   joinedAt: string;
   tier: CustomerTier;
   availablePoints: number;
@@ -95,6 +98,7 @@ export interface CustomerDetailDto {
     phone: string | null;
     address: string | null;
     birthDate: string | null;
+    accountStatus: AccountStatus;
     joinedAt: string;
   };
   stats: CustomerStatsDto;

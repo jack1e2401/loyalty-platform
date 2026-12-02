@@ -1,11 +1,13 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { prisma } from "../../../lib/prisma.js";
+import { authRepository } from "../../platform/auth/auth.repository.js";
 import { describeTransaction, describeWallet } from "../../loyalty/program/loyalty.balance.js";
 import { defaultTiers } from "../../loyalty/program/loyalty.config.js";
 import { toOrderDto } from "../../commerce/orders/orders.serialization.js";
 import { computeCustomerStats, resolveMemberTier } from "./customers.domain.js";
 import type {
+  CustomerAccountStatusFilter,
   CustomerDetailDto,
   CustomerListQuery,
   CustomerSummaryDto,
@@ -54,6 +56,9 @@ export async function listMerchantCustomers(
   const purchaseFilter = query.purchaseStatus === "buyers" ? Prisma.sql`AND ${hasOrders}`
     : query.purchaseStatus === "non_buyers" ? Prisma.sql`AND NOT ${hasOrders}` : Prisma.empty;
   const tierFilter = query.tier ? Prisma.sql`AND (${tierExpression}) = ${query.tier}` : Prisma.empty;
+  const accountStatusFilter = query.accountStatus
+    ? Prisma.sql`AND u.accountStatus = ${query.accountStatus}`
+    : Prisma.empty;
   const sortBy = query.sortBy ?? "joinedAt";
   const isAsc = query.sortOrder === "asc";
   const walletJoin = sortBy === "availablePoints"
@@ -82,7 +87,7 @@ export async function listMerchantCustomers(
             : (isAsc ? Prisma.sql`ORDER BY m.createdAt ASC, m.id ASC` : Prisma.sql`ORDER BY m.createdAt DESC, m.id DESC`);
 
   const where = Prisma.sql`FROM \`MerchantMembership\` m JOIN \`User\` u ON u.id = m.memberId ${walletJoin} ${orderJoin}
-    WHERE m.merchantId = ${merchantId} ${searchFilter} ${purchaseFilter} ${tierFilter}`;
+    WHERE m.merchantId = ${merchantId} ${searchFilter} ${purchaseFilter} ${tierFilter} ${accountStatusFilter}`;
   const [ids, counts] = await prisma.$transaction([
     prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT m.id ${where} ${orderBySql}
       LIMIT ${query.limit} OFFSET ${(query.page - 1) * query.limit}`),
@@ -91,7 +96,7 @@ export async function listMerchantCustomers(
   const rawMemberships = ids.length ? await prisma.merchantMembership.findMany({
     where: { merchantId, id: { in: ids.map(({ id }) => id) } },
     include: {
-      member: { select: { id: true, email: true, name: true, phone: true } },
+      member: { select: { id: true, email: true, name: true, phone: true, accountStatus: true } },
       wallet: { include: { _count: { select: { transactions: { where: { type: "EARN" } } } } } },
     },
   }) : [];
@@ -163,6 +168,7 @@ export async function listMerchantCustomers(
       email: membership.member.email,
       name: membership.member.name,
       phone: membership.member.phone,
+      accountStatus: membership.member.accountStatus,
       joinedAt: membership.createdAt.toISOString(),
       tier,
       availablePoints: walletInfo.availablePoints,
@@ -202,7 +208,7 @@ export async function getMerchantCustomerDetail(
   const membership = await prisma.merchantMembership.findUnique({
     where: { memberId_merchantId: { memberId, merchantId } },
     include: {
-      member: { select: { id: true, email: true, name: true, phone: true, address: true, birthDate: true } },
+      member: { select: { id: true, email: true, name: true, phone: true, address: true, birthDate: true, accountStatus: true } },
       wallet: {
         include: {
           transactions: {
@@ -290,6 +296,7 @@ export async function getMerchantCustomerDetail(
         phone: membership.member.phone,
         address: membership.member.address,
         birthDate: membership.member.birthDate?.toISOString().slice(0, 10) ?? null,
+        accountStatus: membership.member.accountStatus,
         joinedAt: membership.createdAt.toISOString(),
       },
       stats,
@@ -340,4 +347,34 @@ export async function getMerchantCustomerDetail(
       orders: orders.map(toOrderDto),
     },
   };
+}
+
+export async function updateMerchantCustomerAccountStatus(
+  merchantId: number,
+  memberId: number,
+  accountStatus: CustomerAccountStatusFilter,
+): Promise<{ memberId: number; accountStatus: CustomerAccountStatusFilter }> {
+  const membership = await prisma.merchantMembership.findUnique({
+    where: { memberId_merchantId: { memberId, merchantId } },
+    include: {
+      member: { select: { id: true, role: true, accountStatus: true } },
+    },
+  });
+  if (!membership) {
+    throw new HttpError(404, "MEMBER_NOT_FOUND");
+  }
+  if (membership.member.role !== "MEMBER") {
+    throw new HttpError(403, "FORBIDDEN");
+  }
+
+  await prisma.user.update({
+    where: { id: memberId },
+    data: { accountStatus },
+  });
+
+  if (accountStatus === "SUSPENDED") {
+    await authRepository.revokeUserRefreshSessions(memberId);
+  }
+
+  return { memberId, accountStatus };
 }

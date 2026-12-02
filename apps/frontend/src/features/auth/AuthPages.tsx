@@ -16,7 +16,7 @@ function explainAuthError(message: string) {
   const explanations: Record<string, string> = {
     INVALID_CREDENTIALS: "Email hoặc mật khẩu chưa đúng.",
     ACCOUNT_INACTIVE: "Tài khoản đang bị vô hiệu hóa.",
-    ACCOUNT_SUSPENDED: "Tài khoản đang bị tạm khóa.",
+    ACCOUNT_SUSPENDED: "Tài khoản bạn đã bị khóa. Vui lòng liên hệ quản trị viên.",
     ACCOUNT_BANNED: "Tài khoản không thể đăng nhập.",
     MERCHANT_NOT_ACTIVE: "Cửa hàng chưa được cấu hình để đăng nhập.",
   };

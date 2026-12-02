@@ -72,7 +72,10 @@ const merchantGroups: MerchantNavGroup[] = [
   {
     label: "Khách hàng",
     icon: UsersThree,
-    links: [{ to: "/merchant/customers", label: "Danh sách khách hàng", anyOf: ["customers.view"] }],
+    links: [
+      { to: "/merchant/customers", label: "Danh sách khách hàng", anyOf: ["customers.view", "customers.manage"] },
+      { to: "/merchant/customers/blacklist", label: "Danh sách đen", anyOf: ["customers.view", "customers.manage"] },
+    ],
   },
   {
     label: "Đơn hàng & Hoàn tiền",
@@ -200,11 +203,10 @@ export function BackendConsoleLayout() {
         (location.pathname.split("/").filter(Boolean).length > 1
           ? (location.pathname.startsWith("/merchant/inventory/") ? "Tồn kho" : undefined) ??
             challengePageTitle ??
-            routeLabels.find(
-              ({ to }) =>
-                to !== "/merchant" &&
-                (location.pathname === to || location.pathname.startsWith(`${to}/`)),
-            )?.label ??
+            (routeLabels.find(({ to }) => to !== "/merchant" && location.pathname === to) ??
+              routeLabels.find(
+                ({ to }) => to !== "/merchant" && location.pathname.startsWith(`${to}/`),
+              ))?.label ??
             "Cửa hàng"
           : "Tổng quan");
   const breadcrumbs = merchantBreadcrumbItems(location.pathname, location.search, pageTitle);
@@ -290,8 +292,19 @@ export function BackendConsoleLayout() {
                       const isRewardsQueue = to === "/merchant/orders?tab=rewards";
                       const isOrdersMain = to === "/merchant/orders";
                       const isLoyaltyConfig = basePath === "/merchant/loyalty/config";
+                      const isCustomersMain = basePath === "/merchant/customers";
                       const onRewardsTab =
                         location.pathname === "/merchant/orders" && location.search.includes("tab=rewards");
+                      const isNavLinkActive = (isActive: boolean) =>
+                        isRewardsQueue
+                          ? onRewardsTab
+                          : isOrdersMain
+                            ? isActive && !onRewardsTab
+                            : isLoyaltyConfig
+                              ? location.pathname === "/merchant/loyalty/config"
+                              : isCustomersMain
+                                ? isActive && !location.pathname.startsWith("/merchant/customers/blacklist")
+                                : isActive;
 
                       return (
                         <NavLink
@@ -307,13 +320,7 @@ export function BackendConsoleLayout() {
                             }
                           }}
                           className={({ isActive }) => {
-                            const active = isRewardsQueue
-                              ? onRewardsTab
-                              : isOrdersMain
-                                ? isActive && !onRewardsTab
-                                : isLoyaltyConfig
-                                  ? location.pathname === "/merchant/loyalty/config"
-                                  : isActive;
+                            const active = isNavLinkActive(isActive);
                             return cn(
                               "group flex h-8.5 items-center gap-2 rounded-md px-2.5 text-[12.5px] font-normal text-white/65 transition duration-150 hover:bg-white/[0.06] hover:text-white",
                               active && "bg-white/[0.12] text-white font-medium shadow-2xs",
@@ -321,13 +328,7 @@ export function BackendConsoleLayout() {
                           }}
                         >
                           {({ isActive }) => {
-                            const active = isRewardsQueue
-                              ? onRewardsTab
-                              : isOrdersMain
-                                ? isActive && !onRewardsTab
-                                : isLoyaltyConfig
-                                  ? location.pathname === "/merchant/loyalty/config"
-                                  : isActive;
+                            const active = isNavLinkActive(isActive);
                             return (
                               <>
                                 <span
@@ -467,7 +468,7 @@ function merchantBreadcrumbItems(
   } else if (/^\/merchant\/products\/(new|\d+\/edit)\/?$/.test(pathname)) {
     parent = { path: "/merchant/products", label: "Sản phẩm" };
     current = pathname.endsWith("/new") ? "Thêm sản phẩm" : "Chỉnh sửa sản phẩm";
-  } else if (/^\/merchant\/customers\/[^/]+\/?$/.test(pathname)) {
+  } else if (/^\/merchant\/customers\/\d+\/?$/.test(pathname)) {
     parent = { path: "/merchant/customers", label: "Khách hàng" };
     current = "Chi tiết khách hàng";
   }

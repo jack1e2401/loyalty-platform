@@ -25,12 +25,14 @@ export interface PaginationDto {
 }
 
 export type CustomerPurchaseStatus = "all" | "buyers" | "non_buyers";
+export type CustomerAccountStatusFilter = "ACTIVE" | "SUSPENDED";
 export type CustomerSortBy = "joinedAt" | "availablePoints" | "netSpendVnd" | "paidOrderCount" | "lastPurchaseAt";
 
 export interface CustomerListQuery {
   q?: string;
   tier?: MemberTier | "";
   purchaseStatus?: CustomerPurchaseStatus;
+  accountStatus?: CustomerAccountStatusFilter;
   page?: number;
   limit?: number;
   sortBy?: CustomerSortBy;
@@ -42,6 +44,7 @@ export interface CustomerSummaryDto {
   email: string;
   name: string | null;
   phone: string | null;
+  accountStatus: "ACTIVE" | "SUSPENDED" | "PENDING_APPROVAL" | "REJECTED" | "BANNED";
   joinedAt: string;
   tier: MemberTier;
   availablePoints: number;
@@ -82,6 +85,7 @@ export interface CustomerDetailDto {
     phone: string | null;
     address: string | null;
     birthDate: string | null;
+    accountStatus: "ACTIVE" | "SUSPENDED" | "PENDING_APPROVAL" | "REJECTED" | "BANNED";
     joinedAt: string;
   };
   stats: CustomerStatsDto;

@@ -2,8 +2,8 @@ import type { RequestHandler } from "express";
 import { HttpError } from "../../../lib/http-error.js";
 import { merchantService } from "../../merchants/profile/merchant.service.js";
 import { readRouteId } from "../../commerce/products/products.validation.js";
-import { parseCustomerListQuery } from "./customers.domain.js";
-import { getMerchantCustomerDetail, listMerchantCustomers } from "./customers.service.js";
+import { parseCustomerAccountStatusBody, parseCustomerListQuery } from "./customers.domain.js";
+import { getMerchantCustomerDetail, listMerchantCustomers, updateMerchantCustomerAccountStatus } from "./customers.service.js";
 
 function escapeCsv(value: string | number | null | undefined): string {
   const str = String(value ?? "");
@@ -50,4 +50,11 @@ export const getCustomerDetail: RequestHandler = async (request, response) => {
       })) as Record<(typeof names)[number], { page: number; limit: number }>
     : undefined;
   response.json(await getMerchantCustomerDetail(merchant.id, memberId, pagination));
+};
+
+export const updateCustomerStatus: RequestHandler = async (request, response) => {
+  const merchant = await merchantService.getOwnStore(response.locals.user.id);
+  const memberId = readRouteId(request.params.memberId);
+  const accountStatus = parseCustomerAccountStatusBody(request.body);
+  response.json(await updateMerchantCustomerAccountStatus(merchant.id, memberId, accountStatus));
 };

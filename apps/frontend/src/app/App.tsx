@@ -21,6 +21,7 @@ import { MerchantSettingsPage } from "../features/merchant/MerchantSettingsPage"
 import { MerchantInventoryPage } from "../features/merchant/MerchantInventoryPage";
 import { MerchantProductEditorPage } from "../features/catalog/merchant/products/MerchantProductEditorPage";
 import { MerchantCustomersPage } from "../features/customers/MerchantCustomersPage";
+import { MerchantBlacklistPage } from "../features/customers/MerchantBlacklistPage";
 import { MerchantCustomerDetailPage } from "../features/customers/MerchantCustomerDetailPage";
 import { MerchantAnalyticsPage } from "../features/analytics/MerchantAnalyticsPage";
 import {
@@ -125,8 +126,9 @@ function BackendRoutes() {
           <Route element={<RequirePermission anyOf={["vouchers.view", "vouchers.write"]} />}>
             <Route path="vouchers" element={<MerchantVouchers />} />
           </Route>
-          <Route element={<RequirePermission anyOf={["customers.view"]} />}>
+          <Route element={<RequirePermission anyOf={["customers.view", "customers.manage"]} />}>
             <Route path="customers" element={<MerchantCustomersPage />} />
+            <Route path="customers/blacklist" element={<MerchantBlacklistPage />} />
             <Route path="customers/:memberId" element={<MerchantCustomerDetailPage />} />
           </Route>
           <Route path="rewards" element={<Navigate to="/merchant/orders?tab=rewards" replace />} />

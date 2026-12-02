@@ -1,20 +1,24 @@
 import { useState } from "react";
-import { ArrowClockwise, ArrowLeft } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, LockSimple, LockSimpleOpen } from "@phosphor-icons/react";
 import { Alert, Button, Descriptions, Flex, Skeleton, Tag } from "antd";
 import { Link, useParams } from "react-router-dom";
 import { createAnalyticsClient } from "../../api/analytics-client";
 import { useAuthSession } from "../../api/auth-session";
+import { hasMerchantPermission } from "../auth/RequireRole";
 import { useResource } from "../../api/useResource";
 import { CmsCard, CmsPageHeader, CmsStatCard, CmsStatusTag } from "../merchant/cms";
 import { MemberLoyaltyPolicyDialog } from "../member/MemberLoyaltyPolicyDialog";
 import { money } from "../../lib/utils";
 import { CustomerHistorySections } from "./CustomerHistorySections";
+import { CustomerStatusActionModal } from "./CustomerStatusActionModal";
 
 const analyticsApi = createAnalyticsClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
 
 export function MerchantCustomerDetailPage() {
   const { memberId } = useParams();
-  const { accessToken } = useAuthSession();
+  const { accessToken, user } = useAuthSession();
+  const canManage = hasMerchantPermission(user, "customers.manage");
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [paging, setPaging] = useState({
     orders: { page: 1, limit: 20 },
     pointLedger: { page: 1, limit: 20 },
@@ -72,12 +76,27 @@ export function MerchantCustomerDetailPage() {
                     Làm mới
                   </Button>
                   <MemberLoyaltyPolicyDialog policy={customer.wallet.policy} />
+                  {canManage ? (
+                    <Button
+                      danger={customer.member.accountStatus !== "SUSPENDED"}
+                      icon={customer.member.accountStatus === "SUSPENDED" ? <LockSimpleOpen size={15} /> : <LockSimple size={15} />}
+                      onClick={() => setStatusModalOpen(true)}
+                    >
+                      {customer.member.accountStatus === "SUSPENDED" ? "Mở khóa tài khoản" : "Khóa tài khoản"}
+                    </Button>
+                  ) : null}
                 </Flex>
               }
             />
 
             <CmsCard title="Hồ sơ khách hàng">
               <Descriptions column={{ xs: 1, sm: 2, lg: 4 }} size="small">
+                <Descriptions.Item label="Trạng thái">
+                  <CmsStatusTag
+                    label={customer.member.accountStatus === "SUSPENDED" ? "Đã khóa" : "Hoạt động"}
+                    tone={customer.member.accountStatus === "SUSPENDED" ? "error" : "success"}
+                  />
+                </Descriptions.Item>
                 <Descriptions.Item label="Email">
                   <span className="break-all">{customer.member.email}</span>
                 </Descriptions.Item>
@@ -167,6 +186,18 @@ export function MerchantCustomerDetailPage() {
               customer={customer}
               onPageChange={(key, page, limit) =>
                 setPaging((current) => ({ ...current, [key]: { page, limit } }))}
+            />
+
+            <CustomerStatusActionModal
+              target={{
+                memberId: customer.member.id,
+                name: customer.member.name,
+                email: customer.member.email,
+                accountStatus: customer.member.accountStatus,
+              }}
+              open={statusModalOpen}
+              onClose={() => setStatusModalOpen(false)}
+              onUpdated={resource.reload}
             />
           </>
         )

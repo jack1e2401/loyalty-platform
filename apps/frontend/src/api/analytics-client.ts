@@ -64,6 +64,7 @@ export function createAnalyticsClient(baseUrl: string, fetcher: FetchLike = fetc
       if (query.purchaseStatus && query.purchaseStatus !== "all") {
         params.set("purchaseStatus", query.purchaseStatus);
       }
+      if (query.accountStatus) params.set("accountStatus", query.accountStatus);
       if (query.page) params.set("page", String(query.page));
       if (query.limit) params.set("limit", String(query.limit));
       if (query.sortBy) params.set("sortBy", query.sortBy);
@@ -116,6 +117,19 @@ export function createAnalyticsClient(baseUrl: string, fetcher: FetchLike = fetc
         baseUrl,
         `/api/merchant/customers/${memberId}${paging ? `?${params}` : ""}`,
         { token },
+      );
+    },
+
+    updateMerchantCustomerStatus(
+      memberId: number,
+      accountStatus: "ACTIVE" | "SUSPENDED",
+      token: string,
+    ) {
+      return requestAnalyticsJson<{ memberId: number; accountStatus: "ACTIVE" | "SUSPENDED" }>(
+        fetcher,
+        baseUrl,
+        `/api/merchant/customers/${memberId}/status`,
+        { method: "PATCH", token, body: { accountStatus } },
       );
     },
 

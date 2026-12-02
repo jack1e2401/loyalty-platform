@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { ArrowClockwise, ArrowRight, DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowRight, DownloadSimple, LockSimple, LockSimpleOpen, MagnifyingGlass, Prohibit } from "@phosphor-icons/react";
 import { Alert, Button, Empty, Input, Skeleton, Tag, Typography, type TableColumnsType } from "antd";
 import { Link } from "react-router-dom";
 import { createAnalyticsClient } from "../../api/analytics-client";
 import type { CustomerPurchaseStatus, CustomerSortBy } from "../../api/analytics-types";
 import { useAuthSession } from "../../api/auth-session";
+import { hasMerchantPermission } from "../auth/RequireRole";
 import type { MemberTier } from "../../api/commerce-types";
 import { useResource } from "../../api/useResource";
 import { CmsCard, CmsDataTable, CmsFilterBar, CmsPageHeader, CmsStatusTag, type CmsStatusTone } from "../merchant/cms";
 import { MerchantPagination } from "../merchant/cms/MerchantPagination";
 import { money } from "../../lib/utils";
+import { CustomerStatusActionModal, type CustomerStatusTarget } from "./CustomerStatusActionModal";
 
 const analyticsApi = createAnalyticsClient(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000");
 
@@ -32,7 +34,8 @@ function tierTone(tier: MemberTier): CmsStatusTone {
 }
 
 export function MerchantCustomersPage() {
-  const { accessToken } = useAuthSession();
+  const { accessToken, user } = useAuthSession();
+  const canManage = hasMerchantPermission(user, "customers.manage");
   const [draftQuery, setDraftQuery] = useState("");
   const [q, setQ] = useState("");
   const [tier, setTier] = useState<MemberTier | "">("");
@@ -41,6 +44,7 @@ export function MerchantCustomersPage() {
   const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const [statusTarget, setStatusTarget] = useState<CustomerStatusTarget | null>(null);
 
   const resource = useResource(
     () =>
@@ -106,9 +110,12 @@ export function MerchantCustomersPage() {
       width: 240,
       render: (_: unknown, item) => (
         <div className="min-w-0 break-all">
-          <Link to={`/merchant/customers/${item.memberId}`} className="font-bold text-[#20392a] hover:text-[#356b43]">
-            {item.name || item.email}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/merchant/customers/${item.memberId}`} className="font-bold text-[#20392a] hover:text-[#356b43]">
+              {item.name || item.email}
+            </Link>
+            {item.accountStatus === "SUSPENDED" ? <CmsStatusTag label="Đã khóa" tone="error" /> : null}
+          </div>
           {item.name ? <div className="mt-0.5 text-xs text-[#68776d]">{item.email}</div> : null}
           <div className="mt-0.5 text-xs text-[#68776d]">#{item.memberId}</div>
         </div>
@@ -219,14 +226,36 @@ export function MerchantCustomersPage() {
       title: "Thao tác",
       key: "actions",
       align: "right",
-      width: 110,
-      render: (_: unknown, item) => (
-        <Link to={`/merchant/customers/${item.memberId}`} aria-label={`Chi tiết ${item.email}`}>
-          <Button size="small" icon={<ArrowRight size={14} />} iconPlacement="end">
-            Chi tiết
-          </Button>
-        </Link>
-      ),
+      width: canManage ? 200 : 110,
+      render: (_: unknown, item) => {
+        const isSuspended = item.accountStatus === "SUSPENDED";
+        return (
+          <div className="flex justify-end gap-2">
+            {canManage ? (
+              <Button
+                size="small"
+                danger={!isSuspended}
+                icon={isSuspended ? <LockSimpleOpen size={14} /> : <LockSimple size={14} />}
+                onClick={() =>
+                  setStatusTarget({
+                    memberId: item.memberId,
+                    name: item.name,
+                    email: item.email,
+                    accountStatus: item.accountStatus,
+                  })
+                }
+              >
+                {isSuspended ? "Mở khóa" : "Khóa"}
+              </Button>
+            ) : null}
+            <Link to={`/merchant/customers/${item.memberId}`} aria-label={`Chi tiết ${item.email}`}>
+              <Button size="small" icon={<ArrowRight size={14} />} iconPlacement="end">
+                Chi tiết
+              </Button>
+            </Link>
+          </div>
+        );
+      },
     },
   ];
 
@@ -237,6 +266,9 @@ export function MerchantCustomersPage() {
         description="Danh sách thành viên đã tham gia cửa hàng, điểm Loyalty và giá trị mua hàng."
         action={
           <>
+            <Link to="/merchant/customers/blacklist">
+              <Button icon={<Prohibit size={15} />}>Danh sách đen</Button>
+            </Link>
             <Button icon={<DownloadSimple size={15} />} loading={exporting} onClick={() => void handleExportCsv()}>
               Xuất CSV
             </Button>
@@ -357,6 +389,13 @@ export function MerchantCustomersPage() {
           onChange={(nextPage, nextLimit) => { setPage(nextPage); setLimit(nextLimit); }}
         />
       ) : null}
+
+      <CustomerStatusActionModal
+        target={statusTarget}
+        open={Boolean(statusTarget)}
+        onClose={() => setStatusTarget(null)}
+        onUpdated={resource.reload}
+      />
     </section>
   );
 }

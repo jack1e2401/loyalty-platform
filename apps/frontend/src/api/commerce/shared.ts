@@ -5,7 +5,7 @@ type FetchLike = typeof fetch;
 
 export function translateApiError(code: string): string {
   const translations: Record<string, string> = {
-    ACCOUNT_SUSPENDED: "Tài khoản đang bị tạm khóa. Vui lòng liên hệ quản trị viên.",
+    ACCOUNT_SUSPENDED: "Tài khoản bạn đã bị khóa. Vui lòng liên hệ quản trị viên.",
     ACCOUNT_BANNED: "Tài khoản đã bị cấm khỏi hệ thống.",
     EMAIL_BLACKLISTED: "Địa chỉ email đã bị chặn trong danh sách đen.",
     MERCHANT_NOT_ACTIVE: "Cửa hàng đã bị tạm ngưng hoạt động.",
