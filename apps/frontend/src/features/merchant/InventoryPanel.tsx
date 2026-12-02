@@ -176,15 +176,16 @@ export function InventoryPanel({
           )}
 
           <form
-            className="grid gap-3 rounded-xl border border-[#e3e9e1] bg-[#fcfdfc] p-4 sm:grid-cols-2"
+            className="grid grid-cols-1 gap-4 rounded-xl border border-[#e3e9e1] bg-[#f9fbf9] p-5"
             onSubmit={(event) => event.preventDefault()}
           >
-            <div className="grid gap-1.5">
+            <div className="grid max-w-[240px] gap-1.5">
               <label htmlFor={`${titleId}-qty`} className="text-xs font-semibold text-[#20392a]">
                 Số lượng
               </label>
               <Input
                 id={`${titleId}-qty`}
+                size="large"
                 aria-label="Số lượng"
                 inputMode="numeric"
                 type="number"
@@ -200,9 +201,10 @@ export function InventoryPanel({
               <label htmlFor={`${titleId}-reason`} className="text-xs font-semibold text-[#20392a]">
                 Ghi chú
               </label>
-              <Input
+              <Input.TextArea
                 id={`${titleId}-reason`}
                 aria-label="Ghi chú"
+                rows={3}
                 maxLength={255}
                 placeholder="Lý do điều chỉnh kho..."
                 value={reason}
@@ -210,20 +212,20 @@ export function InventoryPanel({
                 allowClear
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:col-span-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Typography.Text type="secondary" className="text-xs">Gợi ý:</Typography.Text>
               {quickReasons.map((item) => (
                 <Tag
                   key={item}
                   onClick={() => setReason(item)}
-                  className="cursor-pointer rounded-md border-[#d7e4d8] bg-white text-xs text-[#2f5a3e] hover:border-[#2f5a3e]"
+                  className="m-0 cursor-pointer rounded-full border-[#d7e4d8] bg-white px-3 py-0.5 text-xs text-[#2f5a3e] transition hover:border-[#2f5a3e] hover:bg-[#f2f7f2]"
                 >
                   {item}
                 </Tag>
               ))}
             </div>
             {validPreviewQty !== null && !uninitialized && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-[#e3e9e1] bg-white px-3 py-2 text-xs text-[#607767] sm:col-span-2">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-[#d7e4d8] bg-white px-3.5 py-2.5 text-xs text-[#607767]">
                 <span>
                   Nếu nhập: <strong className="text-[#1f6a3f]">{balance.availableQuantity} → {balance.availableQuantity + validPreviewQty}</strong>
                 </span>
@@ -232,10 +234,11 @@ export function InventoryPanel({
                 </span>
               </div>
             )}
-            <Flex gap={8} wrap className="sm:col-span-2">
+            <Flex gap={10} wrap className="pt-1">
               <Button
                 type="primary"
-                icon={<ArrowDownLeft size={15} />}
+                size="large"
+                icon={<ArrowDownLeft size={16} />}
                 disabled={loading}
                 onClick={(event) => void submit(event, "in")}
                 className="bg-[#20392a] hover:!bg-[#2e523c]"
@@ -244,7 +247,8 @@ export function InventoryPanel({
               </Button>
               <Button
                 danger
-                icon={<ArrowUpRight size={15} />}
+                size="large"
+                icon={<ArrowUpRight size={16} />}
                 disabled={loading || uninitialized}
                 onClick={(event) => void submit(event, "out")}
               >

@@ -87,16 +87,19 @@ export function MerchantInventoryPage() {
       ) : (
         <CmsCard>
           {mode === "history" && (
-            <div className="mb-5 grid gap-3">
-              <p className="text-sm text-[#53645a]">Tìm kiếm và xuất tối đa 100 giao dịch gần nhất.</p>
-              <Flex gap={12} wrap>
+            <div className="mb-5 flex flex-col gap-3 border-b border-[#e8ede7] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-[#11231a]">Lịch sử biến động</h2>
+                <p className="text-xs text-[#53645a]">Tìm kiếm và xuất tối đa 100 giao dịch gần nhất.</p>
+              </div>
+              <Flex gap={10} wrap align="center">
                 <Input
                   aria-label="Tìm lịch sử"
                   placeholder="Ghi chú, loại hoặc người thực hiện"
                   prefix={<MagnifyingGlass size={16} className="text-[#7d8a80]" />}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  style={{ maxWidth: 360 }}
+                  style={{ width: 280 }}
                   allowClear
                 />
                 <Button icon={<DownloadSimple size={16} />} disabled={!movements.length} onClick={() => exportMovements(movements)}>
@@ -110,7 +113,7 @@ export function MerchantInventoryPage() {
               role="status"
               type="info"
               showIcon
-              className="mb-4"
+              className="mb-5 rounded-xl border-[#c8dccb] bg-[#f3f8f4] text-[#1f3829]"
               title="Voucher chưa có số dư lượt phát hành. Nhập lượt để bắt đầu; số dư ban đầu sẽ được ghi nhận là 0."
             />
           )}

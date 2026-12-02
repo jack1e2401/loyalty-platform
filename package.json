@@ -4,12 +4,15 @@
   "type": "module",
   "workspaces": [
     "apps/frontend",
-    "apps/backend"
+    "apps/backend",
+    "apps/docs"
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:frontend": "npm run dev --workspace apps/frontend",
     "dev:backend": "npm run dev --workspace apps/backend",
+    "docs:dev": "npm run dev --workspace apps/docs",
+    "docs:build": "npm run build --workspace apps/docs",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test:backend && npm run test:frontend",

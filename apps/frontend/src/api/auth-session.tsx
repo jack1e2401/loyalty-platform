@@ -38,6 +38,11 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, [session]);
 
+  useEffect(() => {
+    if (!readStoredAuthSession()) return;
+    void refreshStoredAuthSession(fetch, API_BASE_URL).catch(() => undefined);
+  }, []);
+
   const value = useMemo<AuthSessionValue>(
     () => ({
       user: session?.user ?? null,
